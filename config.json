@@ -2,28 +2,26 @@
   "model": "deepseek-flash",
   "base_url": "https://api.deepseek.com",
 
-  "check_every_minutes": 30,
-  "idle_minutes_before_fetch": 3,
-  "max_news_per_push": 3,
+  "news_url": "https://raw.githubusercontent.com/jerry-aze/huochairen/news-data/news.json",
+  "check_every_minutes": 10,
   "bubble_seconds": 40,
   "quiet_hours": [0, 8],
-  "feishu_daily_limit": 1,
-  "feishu_auto_push": "cloud",
+  "history_days": 3,
+
+  "max_news_per_push": 3,
   "cloud_daily_limit": 1,
+  "cloud_push_hour": 9,
   "feishu_with_explain": true,
   "feishu_explain_chars": 250,
   "feishu_skip_domains": ["mp.weixin.qq.com", "weixin.qq.com"],
+
   "explain_keep_days": 30,
-  "history_days": 3,
   "explain_agent": true,
   "explain_max_tool_calls": 5,
   "explain_max_tokens": 60000,
   "daily_budget_yuan": 1.0,
-  "learning": true,
-  "explore_slots": 1,
-  "pref_half_life_days": 14,
 
-  "interests": "大模型发布和重要更新、重要研究成果、AI 产品上线、AI 行业重大事件。不要融资八卦、营销软文和标题党。",
+  "interests": "值得推：会改变大家怎么用 AI 的事——主要公司发布新模型、新产品或重大更新；AI 能力上的明显突破；重要的开源项目；影响行业的政策和安全事件；普通人能直接用上的新工具。不值得推：小额融资、人事变动、营销软文、跑分刷榜、小版本更新、观点口水战、同一件事的重复报道、标题党。",
 
   "sources": [
     { "name": "OpenAI", "type": "rss", "url": "https://openai.com/news/rss.xml" },

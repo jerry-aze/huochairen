@@ -1,17 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-火柴人 · AI 新闻桌宠
-- 你不用电脑的时候，它去各个新闻源抓 AI 新闻
-- 用 DeepSeek 挑出值得看的、去重、写成中文摘要
-- 你回来时，在它旁边弹出气泡卡片，点一下就打开原文
+火柴人 · AI 新闻桌宠（桌面这一半）
+- 抓新闻、挑新闻都在云端做（见 cloud_push.py），桌面只下载结果，不花 token
+- 你有空的时候，在它旁边弹出新闻卡片，双击打开原文
+- 右键新闻可以「深入浅出」、推送到飞书
 """
 
-import base64
-import calendar
-import hashlib
-import hmac
-import json
 import math
 import os
 import random
@@ -21,1293 +16,85 @@ import sys
 import threading
 import time
 import webbrowser
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
-from pathlib import Path
-from urllib.parse import urljoin
 
-import feedparser
 import requests
-from bs4 import BeautifulSoup
 from PyQt6.QtCore import QObject, QPointF, QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QAction, QColor, QFont, QGuiApplication, QPainter, QPainterPath, QPen, QPolygonF
 from PyQt6.QtWidgets import (
-    QApplication, QCheckBox, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
-    QMenu, QMessageBox, QPushButton, QScrollArea, QTextBrowser, QVBoxLayout, QWidget,
+    QApplication, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
+    QMenu, QPushButton, QTextBrowser, QVBoxLayout, QWidget,
 )
 
-APP_DIR = Path(__file__).resolve().parent
-DATA_DIR = Path(os.environ.get("AI_NEWS_PET_DATA") or (Path.home() / ".ai_news_pet"))   # 云端推送时会换个位置
-DATA_DIR.mkdir(parents=True, exist_ok=True)
-SEEN_FILE = DATA_DIR / "seen.json"
-KEY_FILE = DATA_DIR / "api_key.txt"
-HISTORY_FILE = DATA_DIR / "history.json"
-LOG_FILE = DATA_DIR / "log.txt"
-FEISHU_FILE = DATA_DIR / "feishu.json"
-USAGE_FILE = DATA_DIR / "usage.json"
-FEISHU_COUNT_FILE = DATA_DIR / "feishu_count.json"
-EXPLAIN_DIR = APP_DIR / "深入浅出"              # 讲解文章存在项目文件夹里，方便找
-EXPLAIN_INDEX = DATA_DIR / "explain_index.json"  # 记录 新闻链接 → 文件名
-OLD_EXPLAIN_DIR = DATA_DIR / "explain"           # 旧版位置（会自动搬走）
+from core import (
+    APP_DIR, DATA_DIR, EXPLAIN_DIR, FEISHU_FILE, UA, cleanup, day_str, explain_cache_path, explain_news,
+    explains_for_feishu, feishu_conf, fetch_balance, get_api_key, link_ok_for_feishu, load_config,
+    load_json, log, migrate_old_explains, save_api_key, save_json, send_feishu, send_feishu_full,
+    today_str, usage_summary, user_idle_seconds,
+)
 
-UA = {
-    "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-                  "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
-}
+NEWS_CACHE = DATA_DIR / "news_cache.json"   # 上次从云端下载的新闻（断网时先用它）
+SHOWN_FILE = DATA_DIR / "shown.json"        # 已经弹给你看过的新闻链接
+FORMAT_VERSION = 1                          # 能读懂的 news.json 格式版本
 
 
-# ------------------------------------------------------------------ 小工具
-def log(msg):
-    line = "[{}] {}".format(datetime.now().strftime("%m-%d %H:%M:%S"), msg)
-    print(line, flush=True)
-    try:
-        with open(LOG_FILE, "a", encoding="utf-8") as f:
-            f.write(line + "\n")
-    except Exception:
-        pass
-
-
-def load_json(path, default):
-    try:
-        return json.loads(Path(path).read_text(encoding="utf-8"))
-    except Exception:
-        return default
-
-
-def save_json(path, data):
-    Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-
-
-def load_config():
-    cfg = load_json(APP_DIR / "config.json", None)
-    if cfg is None:
-        raise SystemExit("找不到 config.json，或者它的格式写错了（注意逗号和引号）。")
-    return cfg
-
-
-def get_api_key():
-    env = os.environ.get("DEEPSEEK_API_KEY", "").strip()
-    if env:
-        return env
-    if KEY_FILE.exists():
-        return KEY_FILE.read_text(encoding="utf-8").strip()
-    return ""
-
-
-def save_api_key(key):
-    KEY_FILE.write_text(key.strip(), encoding="utf-8")
-    try:
-        os.chmod(KEY_FILE, 0o600)
-    except Exception:
-        pass
-
-
-def user_idle_seconds():
-    """Mac 上：距离你上次动鼠标/键盘过了多少秒。"""
-    if sys.platform != "darwin":
-        return 0.0
-    try:
-        out = subprocess.run(["ioreg", "-c", "IOHIDSystem"], capture_output=True,
-                             text=True, timeout=3).stdout
-        m = re.search(r'"HIDIdleTime"\s*=\s*(\d+)', out)
-        return int(m.group(1)) / 1e9 if m else 0.0
-    except Exception:
-        return 0.0
-
-
-def today_str():
-    return datetime.now().strftime("%Y-%m-%d")
-
-
-def is_today_ts(ts):
-    """发布时间（UTC 时间戳）换算成本地日期，是不是今天。"""
-    return datetime.fromtimestamp(ts).strftime("%Y-%m-%d") == today_str()
-
-
-def news_date(n):
-    """新闻记录是哪天的。早期记录没有 date 字段，就从 time（如 "11-21 01:21"）推算。"""
-    if n.get("date"):
-        return n["date"]
-    t = (n.get("time") or "")[:5]
-    if re.match(r"\d\d-\d\d$", t):
-        return "{}-{}".format(datetime.now().year, t)
-    return ""
-
-
-def only_today(items):
-    """只留今天的新闻记录。"""
-    return [n for n in items if news_date(n) == today_str()]
-
-
-def day_str(days_ago):
-    from datetime import timedelta
-    return (datetime.now() - timedelta(days=days_ago)).strftime("%Y-%m-%d")
-
-
-def only_recent(items, days=3):
-    """只留最近几天（含今天，默认 3 天）的新闻记录。"""
-    keep = {day_str(i) for i in range(days)}
-    return [n for n in items if news_date(n) in keep]
-
-
-def on_day(items, days_ago):
-    d = day_str(days_ago)
-    return [n for n in items if news_date(n) == d]
-
-
-def clean_text(s, limit=400):
-    s = BeautifulSoup(s or "", "html.parser").get_text(" ", strip=True)
-    s = re.sub(r"\s+", " ", s)
-    return s[:limit]
-
-
-# ------------------------------------------------------------------ 抓新闻
-def fetch_rss(src):
-    r = requests.get(src["url"], headers=UA, timeout=20)
-    r.raise_for_status()
-    feed = feedparser.parse(r.content)
-    items = []
-    for e in feed.entries[:30]:
-        link = e.get("link") or ""
-        if not link:
-            continue
-        ts = None
-        for k in ("published_parsed", "updated_parsed"):
-            if e.get(k):
-                ts = calendar.timegm(e[k])
-                break
-        items.append({
-            "id": link,
-            "link": link,
-            "title": clean_text(e.get("title"), 200),
-            "snippet": clean_text(e.get("summary") or e.get("description"), 400),
-            "source": src["name"],
-            "ts": ts,
-        })
-    return items
-
-
-def fetch_page(src):
-    """给没有 RSS 的网站用：读新闻列表页，找出文章链接。"""
-    r = requests.get(src["url"], headers=UA, timeout=20)
-    r.raise_for_status()
-    soup = BeautifulSoup(r.text, "html.parser")
-    pat = re.compile(src["link_pattern"])
-    seen, items = set(), []
-    for a in soup.find_all("a", href=True):
-        link = urljoin(src["url"], a["href"]).split("#")[0].split("?")[0]
-        if not pat.search(link) or link in seen:
-            continue
-        text = clean_text(a.get_text(" ", strip=True), 200)
-        if len(text) < 6:
-            continue
-        seen.add(link)
-        items.append({"id": link, "link": link, "title": text, "snippet": "",
-                      "source": src["name"], "ts": None})
-        if len(items) >= 20:
-            break
-    return items
-
-
-SOURCE_STATS = {}   # 每个源上次抓取的结果：url → {"n": 条数, "ok": 成功?, "t": 时间}
-
-
-def fetch_one(src):
-    try:
-        items = fetch_page(src) if src.get("type") == "page" else fetch_rss(src)
-        log("{}：拿到 {} 条".format(src["name"], len(items)))
-        SOURCE_STATS[src["url"]] = {"n": len(items), "ok": True, "t": time.time()}
-        return items
-    except Exception as ex:
-        log("{}：抓取失败（{}）".format(src["name"], ex))
-        SOURCE_STATS[src["url"]] = {"n": 0, "ok": False, "t": time.time(), "err": str(ex)[:120]}
-        return []
-
-
-def fetch_all(sources):
-    sources = [s for s in list(sources) if s.get("enabled", True)]
-    out = []
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        for items in pool.map(fetch_one, sources):
-            out.extend(items)
-    return out
-
-
-# ------------------------------------------------------------------ 管理信息源
-def _feed_entries(content):
-    try:
-        f = feedparser.parse(content)
-    except Exception:
-        return None
-    if f.entries and any(e.get("link") for e in f.entries):
-        return f
-    return None
-
-
-def _short_name(s, url):
-    s = re.sub(r"\s+", " ", (s or "")).strip()
-    # 去掉常见的尾巴，如「 - Blog」「| 官网」
-    s = re.split(r"\s+[|\-–—·]\s+", s)[0].strip() or s
-    if not s:
-        from urllib.parse import urlparse
-        s = urlparse(url).netloc.replace("www.", "")
-    return s[:20]
-
-
-def _guess_link_pattern(page_url, soup):
-    """没有 RSS 的网站：在列表页里找「像文章」的链接，归纳出一条链接规律。"""
-    from urllib.parse import urlparse
-    base = urlparse(page_url)
-    host = base.netloc
-    groups = {}
-    for a in soup.find_all("a", href=True):
-        link = urljoin(page_url, a["href"]).split("#")[0].split("?")[0]
-        u = urlparse(link)
-        if u.netloc != host:
-            continue
-        path = u.path.rstrip("/")
-        segs = [s for s in path.split("/") if s]
-        if len(segs) < 2:
-            continue
-        text = clean_text(a.get_text(" ", strip=True), 200)
-        if len(text) < 8:
-            continue
-        parent = "/" + "/".join(segs[:-1])
-        g = groups.setdefault(parent, {"links": set(), "chars": 0})
-        if link not in g["links"]:
-            g["links"].add(link)
-            g["chars"] += len(text)
-    best, score = None, 0
-    want = base.path.rstrip("/")
-    for parent, g in groups.items():
-        n = len(g["links"])
-        if n < 3:
-            continue
-        s = n * (g["chars"] / n)            # 链接多、标题长的更像文章列表
-        if want and parent.startswith(want):
-            s *= 1.5                        # 和你给的网址同一栏目，加分
-        if s > score:
-            best, score = parent, s
-    if not best:
-        return None
-    return re.escape(host + best) + r"/[^/]+/?$"
-
-
-def detect_source(url):
-    """
-    你给一个链接，自动判断怎么抓：
-    1) 本身就是 RSS → 直接用
-    2) 网页里写了 RSS 地址 → 用那个
-    3) 试几个常见的 RSS 地址（/feed、/rss.xml …）
-    4) 都没有 → 当普通网页读，自动归纳文章链接规律
-    成功返回 (源设置, 试抓到的条目)，失败抛出带中文原因的异常。
-    """
-    url = url.strip()
-    if not re.match(r"https?://", url):
-        url = "https://" + url
-    try:
-        r = requests.get(url, headers=UA, timeout=20)
-    except Exception as ex:
-        raise RuntimeError("打不开这个链接（{}）".format(ex.__class__.__name__))
-    if r.status_code >= 400:
-        raise RuntimeError("网站返回错误 {}，可能需要登录或拒绝了访问".format(r.status_code))
-    url = r.url  # 跟随跳转后的真实地址
-
-    def as_rss(feed_url, feed):
-        src = {"name": _short_name(feed.feed.get("title"), feed_url), "type": "rss", "url": feed_url}
-        return src, fetch_rss(src)
-
-    # 1) 本身就是 RSS
-    f = _feed_entries(r.content)
-    if f:
-        return as_rss(url, f)
-
-    soup = BeautifulSoup(r.text, "html.parser")
-    title = soup.title.get_text(strip=True) if soup.title else ""
-
-    # 2) 网页里声明的 RSS
-    cands = []
-    for ln in soup.find_all("link", href=True):
-        t = (ln.get("type") or "").lower()
-        if "rss" in t or "atom" in t:
-            cands.append(urljoin(url, ln["href"]))
-    # 3) 常见地址
-    root = re.match(r"https?://[^/]+", url).group(0)
-    here = url.rstrip("/")
-    for p in ("/feed", "/rss", "/rss.xml", "/feed.xml", "/atom.xml", "/index.xml"):
-        cands += [here + p, root + p]
-    tried = set()
-    for c in cands:
-        if c in tried:
-            continue
-        tried.add(c)
-        try:
-            rr = requests.get(c, headers=UA, timeout=10)
-            if rr.status_code < 400:
-                f = _feed_entries(rr.content)
-                if f:
-                    return as_rss(c, f)
-        except Exception:
-            pass
-
-    # 4) 当网页读
-    pat = _guess_link_pattern(url, soup)
-    if pat:
-        src = {"name": _short_name(title, url), "type": "page", "url": url, "link_pattern": pat}
-        items = fetch_page(src)
-        if len(items) >= 3:
-            return src, items
-    raise RuntimeError("在这个页面里找不到文章列表。可能是需要登录，或者内容是网页加载后才显示的。"
-                       "可以试试换成这个网站的「新闻 / 博客」列表页链接。")
-
-
-# ------------------------------------------------------------------ AI 帮忙找信息源
-FIND_TOOLS = [
-    {"type": "function", "function": {
-        "name": "web_search",
-        "description": "在网上搜索。用来找这个作者/网站/公众号的官网、博客、RSS 地址。",
-        "parameters": {"type": "object", "properties": {
-            "query": {"type": "string", "description": "搜索关键词，简短具体"}}, "required": ["query"]}}},
-    {"type": "function", "function": {
-        "name": "try_source",
-        "description": "试抓一个链接（网站首页、文章列表页或 RSS 地址都行）。会自动找 RSS 或读网页，"
-                       "返回能不能用、抓到几条、最新几篇标题。只有试抓成功的链接才能作为最终答案。",
-        "parameters": {"type": "object", "properties": {
-            "url": {"type": "string", "description": "要试的链接"}}, "required": ["url"]}}},
-]
-
-FIND_PROMPT = """你是火柴人的助手，帮用户给 AI 新闻桌宠添加一个「信息源」。
-用户想加的是：{want}
-
-已有的信息源（不要重复添加）：
-{existing}
-
-你的任务：找到一个能稳定抓到这个来源最新文章的链接，最好是 RSS。
-做法：
-1. 先用 web_search 弄清楚这是什么（官网？博客？微信公众号？个人作者？），找到它的官网 / 博客 / 文章列表页 / RSS。
-2. 用 try_source 试抓候选链接。返回「可以用」并且标题确实是这个来源的文章，才算找到。
-3. 小提示：
-   - 微信公众号本身没有 RSS，要找第三方把公众号转成 RSS 的地址（比如 wechat2rss.bestblogs.dev 上的 feed、或别的公众号转 RSS 服务），可以搜「名字 RSS」「名字 wechat2rss」。
-   - 很多作者在多个平台发文（个人博客、知乎专栏、Substack、Medium、少数派等），公众号找不到 RSS 时可以找这些平台。
-   - 某个链接试不通就换下一个，别在一处反复试。
-4. {limit_text}
-
-最后**只输出一个 JSON**，不要别的文字：
-- 找到了：{{"url": "试抓成功的那个链接", "name": "简短好认的中文名（如：数字生命卡兹克）", "note": "一句话说明这是什么、从哪找到的"}}
-- 没找到：{{"url": "", "note": "一两句话说明原因，以及用户可以怎么办（比如自己去哪找个链接贴进来）"}}
-"""
-
-
-def find_source_agent(cfg, want, key, progress=None):
-    """用户只说了名字、没给链接：让 AI 自己上网找能抓的地址。返回 (源设置, 条目, 说明)。"""
-    from openai import OpenAI
-    # 找源不受「每日预算」限制（花费照常记账），但最多 8 步，防止它一直搜下去。
-    say = progress or (lambda t: None)
-    max_calls = int(cfg.get("find_source_max_calls", 8))
-    max_tokens = int(cfg.get("find_source_max_tokens", 0)) or 10 ** 12
-    limit_text = "最多一共调用 {} 次工具。找到能用的就停，确实找不到也要说明原因。".format(max_calls)
-    existing = "\n".join("- {}：{}".format(s["name"], s["url"]) for s in cfg.get("sources", [])) or "（无）"
-    messages = [{"role": "user", "content": FIND_PROMPT.format(want=want, existing=existing, limit_text=limit_text)}]
-    client = OpenAI(api_key=key, base_url=cfg["base_url"], timeout=120)
-    tried = {}                     # url → (源设置, 条目)，只放试抓成功的
-    calls, tokens, cost, resp = 0, 0, 0.0, None
-    for _round in range(max_calls + 2):
-        allow = calls < max_calls and tokens < max_tokens
-        say("想一想…" if allow else "整理结果…")
-        resp = client.chat.completions.create(model=cfg["model"], messages=messages, tools=FIND_TOOLS,
-                                              tool_choice="auto" if allow else "none")
-        u = getattr(resp, "usage", None)
-        try:
-            cost += record_usage(cfg, u)
-        except Exception as ex:
-            log("记录用量失败：{}".format(ex))
-        tokens += (getattr(u, "total_tokens", 0) or 0) if u else 0
-        msg = resp.choices[0].message
-        tcs = getattr(msg, "tool_calls", None) or []
-        if not tcs:
-            break
-        am = {"role": "assistant", "content": msg.content or "",
-              "tool_calls": [{"id": t.id, "type": "function",
-                              "function": {"name": t.function.name, "arguments": t.function.arguments}}
-                             for t in tcs]}
-        rc = getattr(msg, "reasoning_content", None)
-        if rc:
-            am["reasoning_content"] = rc
-        messages.append(am)
-        for t in tcs:
-            try:
-                args = json.loads(t.function.arguments or "{}")
-            except Exception:
-                args = {}
-            if calls >= max_calls or tokens >= max_tokens:
-                result = "已经达到工具调用上限，请直接输出最终 JSON。"
-            else:
-                calls += 1
-                if t.function.name == "web_search":
-                    q = args.get("query", "")
-                    say("第 {}/{} 步 搜索：{}".format(calls, max_calls, q[:24]))
-                    log("找信息源 第 {} 步：搜索 {}".format(calls, q))
-                    try:
-                        res = web_search(q, n=6)
-                        result = "\n".join("{}. {}\n   {}\n   {}".format(i + 1, r["title"], r["url"], r["snippet"][:160])
-                                           for i, r in enumerate(res)) or "没有搜到结果。"
-                    except Exception as ex:
-                        result = "搜索出错：{}".format(ex)
-                elif t.function.name == "try_source":
-                    url = args.get("url", "")
-                    say("第 {}/{} 步 试抓：{}".format(calls, max_calls, url[:30]))
-                    log("找信息源 第 {} 步：试抓 {}".format(calls, url))
-                    try:
-                        src, items = detect_source(url)
-                        tried[url] = (src, items)
-                        result = "可以用：{}（{}），地址 {}，抓到 {} 条。最新标题：\n{}".format(
-                            src["name"], "RSS" if src["type"] == "rss" else "网页", src["url"], len(items),
-                            "\n".join("- " + x["title"][:60] for x in items[:5]))
-                    except Exception as ex:
-                        result = "不能用：{}".format(ex)
-                else:
-                    result = "没有这个工具。"
-            messages.append({"role": "tool", "tool_call_id": t.id, "content": result})
-    log("找信息源「{}」：用了 {} 次工具，约 {} tokens，¥{:.4f}".format(want, calls, tokens, cost))
-
-    text = ((resp.choices[0].message.content if resp else "") or "").strip()
-    m = re.search(r"\{.*\}", text, re.S)
-    try:
-        data = json.loads(m.group(0)) if m else {}
-    except Exception:
-        data = {}
-    url = (data.get("url") or "").strip()
-    note = (data.get("note") or "").strip()
+# ------------------------------------------------------------------ 从云端拿新闻
+def download_news(cfg):
+    """下载云端写好的 news.json。成功返回 (新闻列表, 云端更新时间)，失败抛异常。"""
+    url = cfg.get("news_url", "")
     if not url:
-        raise RuntimeError(note or "AI 没找到能用的地址。可以自己找一个链接贴进来。")
-    if url in tried:
-        src, items = tried[url]
-    else:
-        # AI 给了个没试过的链接：自己再验一遍，不能只信它
-        src, items = detect_source(url)
-    if data.get("name"):
-        src["name"] = str(data["name"]).strip()[:20]
-    return src, items, note
-
-
-def save_sources(sources):
-    """只改 config.json 里的 sources，其余设置保持原样；每个源占一行，方便手改。"""
-    path = APP_DIR / "config.json"
-    cfg = load_json(path, None)
-    if cfg is None:
-        raise RuntimeError("config.json 读不出来，没敢改")
-    cfg["sources"] = sources
-    text = json.dumps(cfg, ensure_ascii=False, indent=2)
-    # 短列表（如 "quiet_hours": [0, 8]）收成一行
-    text = re.sub(r"\[\n\s*([^\[\]{}]*?)\n\s*\]",
-                  lambda m: "[" + re.sub(r",\n\s*", ", ", m.group(1)) + "]", text)
-    lines = ",\n".join("    " + json.dumps(s, ensure_ascii=False) for s in sources)
-    block = '"sources": [\n' + lines + "\n  ]"
-    text = re.sub(r'"sources": \[.*?\n  \]', lambda _: block, text, flags=re.S) if sources else text
-    json.loads(text)  # 再检查一遍格式
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(text + "\n", encoding="utf-8")
-    tmp.replace(path)
-
-
-def mark_items_seen(items):
-    """新加的源：把它现在列表里的旧文章记为看过，免得一加上就刷出一堆旧闻。今天发布的留着。"""
-    old = [x["id"] for x in items if not (x.get("ts") and is_today_ts(x["ts"]))]
-    if not old:
-        return
-    seen = load_json(SEEN_FILE, None)
-    if seen is None:
-        return  # 还没抓过第一次，第一次运行本来就只看今天的
-    seen.extend(old)
-    save_json(SEEN_FILE, seen[-5000:])
-
-
-# ------------------------------------------------------------------ Token 用量统计
-# deepseek-flash 价格（元 / 百万 tokens，闲时），高峰时段 ×2。可在 config.json 里用 "price" 覆盖
-DEFAULT_PRICE = {"hit": 0.02, "miss": 1.0, "out": 4.0, "peak_multiplier": 2.0}
-
-
-def is_peak_beijing():
-    """DeepSeek 高峰时段：北京时间工作日 9-12 点、14-18 点。"""
-    from datetime import timedelta, timezone
-    bj = datetime.now(timezone(timedelta(hours=8)))
-    return bj.weekday() < 5 and (9 <= bj.hour < 12 or 14 <= bj.hour < 18)
-
-
-def record_usage(cfg, usage):
-    """记一次 DeepSeek 调用的 token 和费用，返回这次的费用（元）。"""
-    if usage is None:
-        return 0.0
-    extra = getattr(usage, "model_extra", None) or {}
-    prompt = getattr(usage, "prompt_tokens", 0) or 0
-    out = getattr(usage, "completion_tokens", 0) or 0
-    hit = getattr(usage, "prompt_cache_hit_tokens", None)
-    if hit is None:
-        hit = extra.get("prompt_cache_hit_tokens", 0) or 0
-    miss = getattr(usage, "prompt_cache_miss_tokens", None)
-    if miss is None:
-        miss = extra.get("prompt_cache_miss_tokens", prompt - hit)
-    price = dict(DEFAULT_PRICE)
-    price.update(cfg.get("price") or {})
-    mult = price["peak_multiplier"] if is_peak_beijing() else 1.0
-    cost = (hit * price["hit"] + miss * price["miss"] + out * price["out"]) / 1e6 * mult
-
-    data = load_json(USAGE_FILE, {})
-    d = data.setdefault(today_str(), {"calls": 0, "in": 0, "hit": 0, "out": 0, "cost": 0.0})
-    d["calls"] += 1
-    d["in"] += prompt
-    d["hit"] += hit
-    d["out"] += out
-    d["cost"] = round(d["cost"] + cost, 6)
-    save_json(USAGE_FILE, data)
-    log("DeepSeek 用量：输入 {}（缓存命中 {}），输出 {}，约 ¥{:.4f}{}".format(
-        prompt, hit, out, cost, "（高峰价）" if mult > 1 else ""))
-    return cost
-
-
-def usage_summary():
-    data = load_json(USAGE_FILE, {})
-    today, month = today_str(), today_str()[:7]
-
-    def agg(keys):
-        t = {"calls": 0, "in": 0, "out": 0, "cost": 0.0}
-        for k in keys:
-            for f in t:
-                t[f] += data[k].get(f, 0)
-        return t
-
-    return (agg([k for k in data if k == today]),
-            agg([k for k in data if k.startswith(month)]),
-            agg(list(data)))
-
-
-def fetch_balance(key, base_url):
-    """查询 DeepSeek 账户余额，失败返回 None。"""
-    try:
-        r = requests.get(base_url.rstrip("/") + "/user/balance",
-                         headers={"Authorization": "Bearer " + key}, timeout=10)
-        infos = r.json().get("balance_infos") or []
-        if infos:
-            b = infos[0]
-            return "{} {}".format("¥" if b.get("currency") == "CNY" else b.get("currency", ""),
-                                  b.get("total_balance"))
-    except Exception as ex:
-        log("查询余额失败：{}".format(ex))
-    return None
-
-
-# ------------------------------------------------------------------ 偏好学习（带保险）
-PREFS_FILE = DATA_DIR / "prefs.json"
-TOPICS = ["大模型发布", "研究论文", "AI产品与应用", "开源模型与工具", "公司与行业动态",
-          "芯片与算力", "机器人与具身智能", "AI安全与伦理", "政策与监管", "编程与开发者工具", "其他"]
-# 每种行为算多少分：打开原文 +1，深入浅出 +2，推到飞书 +2，不感兴趣 -3
-ACTION_WEIGHT = {"open": 1.0, "explain": 2.0, "feishu": 2.0, "dislike": -3.0}
-
-
-def load_prefs():
-    d = load_json(PREFS_FILE, {})
-    d.setdefault("events", [])
-    d.setdefault("paused", False)
-    return d
-
-
-def record_pref(cfg, item, action):
-    """记一次你对某条新闻的行为（只记主题，不记内容）。"""
-    if not cfg.get("learning", True):
-        return
-    prefs = load_prefs()
-    if prefs.get("paused") or not item.get("topic"):
-        return
-    prefs["events"].append({"t": time.time(), "topic": item["topic"], "action": action})
-    prefs["events"] = prefs["events"][-500:]
-    save_json(PREFS_FILE, prefs)
-
-
-def topic_scores(cfg):
-    """按时间衰减算每个主题的得分：越久以前的行为影响越小（默认 14 天减半）。"""
-    half = float(cfg.get("pref_half_life_days", 14)) * 86400
-    now = time.time()
-    scores = {}
-    for ev in load_prefs()["events"]:
-        w = ACTION_WEIGHT.get(ev.get("action"), 0) * 0.5 ** ((now - ev.get("t", now)) / half)
-        scores[ev["topic"]] = scores.get(ev["topic"], 0) + w
-    return scores
-
-
-def preference_text(cfg):
-    """给 DeepSeek 看的偏好描述；行为太少时返回空（不学习）。"""
-    if not cfg.get("learning", True) or load_prefs().get("paused"):
-        return "", []
-    sc = topic_scores(cfg)
-    if sum(abs(v) for v in sc.values()) < 4:      # 数据太少，先不影响推荐
-        return "", []
-    liked = [t for t, v in sorted(sc.items(), key=lambda x: -x[1]) if v >= 1][:4]
-    disliked = [t for t, v in sorted(sc.items(), key=lambda x: x[1]) if v <= -1][:3]
-    rare = [t for t in TOPICS if t != "其他" and sc.get(t, 0) < 0.5]
-    parts = []
-    if liked:
-        parts.append("用户最近常看：" + "、".join(liked))
-    if disliked:
-        parts.append("用户不太感兴趣：" + "、".join(disliked))
-    return "；".join(parts), rare
-
-
-# ------------------------------------------------------------------ AI 总结
-PROMPT = """你是一个 AI 新闻编辑。下面是刚抓到的新闻条目（编号、来源、标题、简介）。
-
-用户关心的内容：{interests}
-
-{pref_block}
-请你：
-1. 只挑出真正值得看的 AI 相关新闻，最多 {max_n} 条，按重要程度排序。和 AI 无关的、营销软文、标题党都不要。
-2. **重大新闻必须入选，不受用户偏好影响**（例如头部公司发布重要新模型、行业格局级的大事），并标 "major": true。
-3. 其余名额参考用户偏好排序，但偏好只是参考，不能因此漏掉重要的事。
-{explore_rule}
-5. 同一件事被多个来源报道时只留一条，优先保留官方来源。
-6. 每条写一个中文标题（不超过 30 字）、一句话中文摘要（不超过 70 字），从这个列表里选一个主题：{topics}
-7. 每条写一句很短的推荐理由（不超过 20 字），比如"重大新闻""你常看的开源模型方向""圈外推荐：了解一下监管动向"。
-8. 如果没有值得推的，就返回空列表。
-
-只输出 JSON，格式如下：
-{{"picks": [{{"i": 编号, "title": "中文标题", "summary": "一句话摘要", "topic": "主题", "major": false, "explore": false, "reason": "推荐理由"}}]}}
-
-新闻条目：
-{items}"""
-
-
-def check_daily_budget(cfg):
-    """每天的 DeepSeek 总花费上限（默认 1 元），超了就停到明天。"""
-    cap = float(cfg.get("daily_budget_yuan", 1.0))
-    if cap > 0:
-        spent = usage_summary()[0]["cost"]
-        if spent >= cap:
-            raise RuntimeError("今天 DeepSeek 已花 ¥{:.2f}，达到每日上限 ¥{:.2f}，明天再继续".format(spent, cap))
-
-
-def summarize(cfg, cands, key):
-    from openai import OpenAI
-    check_daily_budget(cfg)
-
-    max_n = int(cfg.get("max_news_per_push", 3))
-    lines = []
-    for i, c in enumerate(cands):
-        snippet = (" —— " + c["snippet"][:200]) if c["snippet"] else ""
-        lines.append("[{}]（{}）{}{}".format(i, c["source"], c["title"], snippet))
-    pref, rare = preference_text(cfg)
-    slots = int(cfg.get("explore_slots", 1))
-    if pref and slots > 0 and max_n >= 2:
-        explore_rule = ("4. 防止信息茧房：至少留 {} 个名额给「圈外推荐」——选一条值得看、但属于用户平时很少看的主题"
-                        "（优先从这些里选：{}）的新闻，标 \"explore\": true，理由以「圈外推荐：」开头。"
-                        "如果没有合适的就不用硬凑。").format(slots, "、".join(rare) or "任意其他主题")
-    else:
-        explore_rule = "4. 尽量让入选的新闻覆盖不同主题，不要都是同一类。"
-    pref_block = ("用户偏好（根据他最近的点击自动学到的，仅供参考）：" + pref + "\n") if pref else ""
-    prompt = PROMPT.format(interests=cfg.get("interests", "AI 领域的重要新闻"), pref_block=pref_block,
-                           explore_rule=explore_rule, topics="、".join(TOPICS),
-                           max_n=max_n, items="\n".join(lines))
-
-    client = OpenAI(api_key=key, base_url=cfg["base_url"], timeout=120)
-    resp = client.chat.completions.create(
-        model=cfg["model"],
-        messages=[{"role": "user", "content": prompt}],
-        response_format={"type": "json_object"},
-    )
-    try:
-        record_usage(cfg, getattr(resp, "usage", None))
-    except Exception as ex:
-        log("记录用量失败：{}".format(ex))
-    text = resp.choices[0].message.content or ""
-    m = re.search(r"\{.*\}", text, re.S)
-    data = json.loads(m.group(0)) if m else {"picks": []}
-
-    news = []
-    for p in data.get("picks", [])[:max_n]:
-        try:
-            c = cands[int(p["i"])]
-        except Exception:
-            continue
-        n = make_news(c, p.get("title") or c["title"], p.get("summary", ""))
-        topic = p.get("topic") if p.get("topic") in TOPICS else "其他"
-        n.update({"topic": topic, "major": bool(p.get("major")), "explore": bool(p.get("explore")),
-                  "reason": (p.get("reason") or "")[:30]})
-        news.append(n)
-    return news
-
-
-def make_news(c, title, summary):
-    return {"title": title, "summary": summary, "link": c["link"],
-            "source": c["source"], "time": datetime.now().strftime("%m-%d %H:%M"),
-            "date": today_str()}
-
-
-# ------------------------------------------------------------------ 飞书推送
-def feishu_conf():
-    c = load_json(FEISHU_FILE, {})
-    return c if c.get("webhook") else None
-
-
-def feishu_sent_today():
-    return load_json(FEISHU_COUNT_FILE, {}).get(today_str(), 0)
-
-
-def add_feishu_sent(n):
-    data = {today_str(): feishu_sent_today() + n}   # 只留今天的计数
-    save_json(FEISHU_COUNT_FILE, data)
-
-
-# 飞书里打不开的链接：这些网站在飞书内置浏览器里会被拦（比如公众号文章要求「在微信客户端打开」）
-DEFAULT_FEISHU_SKIP = ["mp.weixin.qq.com", "weixin.qq.com"]
-BLOCK_MARKERS = ["请在微信客户端打开", "环境异常", "访问过于频繁", "Just a moment...", "Access denied",
-                 "Attention Required", "verify you are human"]
-
-
-SHORT_FILE = DATA_DIR / "explain_short.json"   # 精简版缓存：{新闻链接: 文字}
-
-SHORT_PROMPT = """你是一个擅长「深入浅出」的讲解者。请把下面这条 AI 新闻浓缩成一段 {n} 字左右的中文讲解，让人读完就懂：
-- 用一个生活化的场景或比喻开头，然后一句话点明这件事的本质，最后说为什么值得关注。
-- 用"你"称呼读者，口语化，不说教。
-- 只写一到两段纯文字：不要标题、不要列表、不要 Markdown 符号。
-- 诚实：具体数字只能来自下面的材料，材料里没有的不要编。
-
-新闻标题：{title}
-来源：{source}
-摘要：{summary}
-
-材料（可能是原文节选，也可能是已经写好的长篇讲解）：
-{material}"""
-
-
-def short_explain(cfg, item, key, progress=None):
-    """深入浅出精简版（默认约 250 字）。有全文讲解就从全文压缩，没有就直接看原文写；写过的存起来不重复花钱。"""
-    cache = load_json(SHORT_FILE, {})
-    if item["link"] in cache:
-        return cache[item["link"]], 0.0
-    from openai import OpenAI
-    check_daily_budget(cfg)
-    say = progress or (lambda t: None)
-    full = explain_cache_path(item)
-    if full.exists():
-        material = full.read_text(encoding="utf-8")[:8000]
-    else:
-        say("读原文")
-        material = fetch_article_text(item["link"], limit=6000) or "（原文没抓到，只能根据标题和摘要讲你能确定的部分）"
-    say("写精简版")
-    n = int(cfg.get("feishu_explain_chars", 250))
-    prompt = SHORT_PROMPT.format(n=n, title=item["title"], source=item.get("source", ""),
-                                 summary=item.get("summary", ""), material=material)
-    client = OpenAI(api_key=key, base_url=cfg["base_url"], timeout=120)
-    resp = client.chat.completions.create(model=cfg["model"], messages=[{"role": "user", "content": prompt}])
-    cost = 0.0
-    try:
-        cost = record_usage(cfg, getattr(resp, "usage", None))
-    except Exception as ex:
-        log("记录用量失败：{}".format(ex))
-    text = (resp.choices[0].message.content or "").strip()
-    text = re.sub(r"[#*`>]+", "", text).strip()
-    if text:
-        cache = load_json(SHORT_FILE, {})
-        cache[item["link"]] = text
-        if len(cache) > 300:                       # 只留最近 300 条
-            cache = dict(list(cache.items())[-300:])
-        save_json(SHORT_FILE, cache)
-    return text, cost
-
-
-def explains_for_feishu(cfg, items, progress=None, full=False):
-    """推飞书前准备深入浅出：默认是精简版；full=True 时是完整讲解。写不出来就不附，新闻照推。"""
-    if not cfg.get("feishu_with_explain", True) and not full:
-        return {}
-    key = get_api_key()
-    if not key:
-        return {}
-    out = {}
-    for n in items:
-        try:
-            if full:
-                text, cost = explain_news(cfg, n, key, progress=progress)
-            else:
-                text, cost = short_explain(cfg, n, key, progress=progress)
-            if text:
-                out[n["link"]] = text
-                log("飞书附带深入浅出{}：{}（约 ¥{:.4f}）".format("全文" if full else "精简版", n.get("title", ""), cost))
-        except Exception as ex:
-            log("飞书附带深入浅出失败（新闻照推）：{}".format(ex))
-    return out
-
-
-def link_ok_for_feishu(cfg, link):
-    """推到飞书前先试着打开一次链接：打不开、要验证、或是飞书里打不开的网站，都不推。"""
-    from urllib.parse import urlparse
-    skip = cfg.get("feishu_skip_domains", DEFAULT_FEISHU_SKIP)
-
-    def blocked(url):
-        host = (urlparse(url).hostname or "").lower()
-        return any(host == d or host.endswith("." + d) for d in skip)
-
-    if not link or blocked(link):
-        return False, "飞书里打不开这个网站"
-    try:
-        r = requests.get(link, headers=UA, timeout=12, allow_redirects=True)
-        if r.status_code >= 400:
-            return False, "链接打不开（{}）".format(r.status_code)
-        if blocked(r.url):
-            return False, "跳转到了飞书里打不开的网站"
-        head = r.text[:20000]
-        for mk in BLOCK_MARKERS:
-            if mk in head:
-                return False, "网页需要验证或要求在别的 App 打开"
-        return True, ""
-    except requests.exceptions.Timeout:
-        return True, ""          # 只是网站慢，飞书里一般能打开，照常推
-    except Exception as ex:
-        return False, "链接打不开（{}）".format(type(ex).__name__)
-
-
-def md_to_post_lines(md, max_chars=6000):
-    """把深入浅出的 Markdown 转成飞书富文本的行：标题加粗、链接可点、去掉 Markdown 符号。"""
-    # 只去掉最末尾那段「来源 · 原文链接 · 生成时间」小字；文章中间的分隔线要保留
-    head, sep, tail = md.rpartition("\n---\n")
-    if sep and tail.strip().startswith("*来源"):
-        md = head
-    md = md.strip()
-    if len(md) > max_chars:
-        md = md[:max_chars].rsplit("\n", 1)[0] + "\n……（篇幅太长，后面省略了）"
-    out, blank = [], False
-    for raw in md.splitlines():
-        line = raw.strip()
-        if not line:
-            if not blank and out:
-                out.append([{"tag": "text", "text": " "}])
-            blank = True
-            continue
-        blank = False
-        if re.fullmatch(r"[-*_]{3,}", line):       # 文章里的分隔线
-            out.append([{"tag": "text", "text": "────────"}])
-            continue
-        bold = line.startswith("#")
-        line = re.sub(r"^#+\s*", "", line)
-        line = re.sub(r"^[-*]\s+", "• ", line)
-        line = line.replace("**", "").replace("__", "")
-        segs, pos = [], 0
-        for m in re.finditer(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", line):
-            if m.start() > pos:
-                segs.append({"tag": "text", "text": line[pos:m.start()]})
-            segs.append({"tag": "a", "text": m.group(1), "href": m.group(2)})
-            pos = m.end()
-        if pos < len(line):
-            segs.append({"tag": "text", "text": line[pos:]})
-        if bold:                     # 飞书群机器人不支持加粗参数，标题用【】标出来
-            segs = [{"tag": "text", "text": "【"}] + segs + [{"tag": "text", "text": "】"}]
-        segs = [sg for sg in segs if sg.get("text")]
-        out.append(segs or [{"tag": "text", "text": " "}])
-    return out
-
-
-def _feishu_post(c, title, lines):
-    """发一条飞书富文本消息，成功返回 True。"""
-    body = {"msg_type": "post", "content": {"post": {"zh_cn": {"title": title, "content": lines}}}}
-    secret = (c.get("secret") or "").strip()
-    if secret:
-        ts = str(int(time.time()))
-        sign = base64.b64encode(hmac.new("{}\n{}".format(ts, secret).encode("utf-8"),
-                                        digestmod=hashlib.sha256).digest()).decode()
-        body["timestamp"], body["sign"] = ts, sign
-    try:
-        r = requests.post(c["webhook"].strip(), json=body, timeout=15)
-        data = r.json()
-        ok = data.get("code", data.get("StatusCode", -1)) == 0
-        log("飞书推送{}：{}".format("成功" if ok else "失败", title if ok else data))
-        return ok
-    except Exception as ex:
-        log("飞书推送失败：{}".format(ex))
-        return False
-
-
-def split_lines(lines, max_bytes=9000):
-    """把很多行按大小切成几段，尽量在空行（段落之间）断开。"""
-    chunks, cur, size = [], [], 0
-    for ln in lines:
-        b = len(json.dumps(ln, ensure_ascii=False).encode("utf-8"))
-        is_gap = all(sg.get("text", "").strip() == "" for sg in ln)
-        if cur and size + b > max_bytes:
-            chunks.append(cur)
-            cur, size = [], 0
-            if is_gap:
-                continue
-        cur.append(ln)
-        size += b
-    if cur:
-        chunks.append(cur)
-    # 去掉每段开头结尾的空行
-    clean = []
-    for ch in chunks:
-        while ch and all(sg.get("text", "").strip() == "" for sg in ch[0]):
-            ch = ch[1:]
-        while ch and all(sg.get("text", "").strip() == "" for sg in ch[-1]):
-            ch = ch[:-1]
-        if ch:
-            clean.append(ch)
-    return clean
-
-
-def send_feishu(news, title=None, explains=None):
-    """推到飞书（默认）：一条消息里放新闻标题、摘要，以及深入浅出精简版。成功返回 True。"""
-    c = feishu_conf()
-    if not c:
-        return False
-    explains = explains or {}
-    lines = []
-    for i, n in enumerate(news, 1):
-        label = n["title"] if len(news) == 1 else "{}. {}".format(i, n["title"])
-        lines.append([{"tag": "a", "text": label, "href": n["link"]}])
-        desc = n.get("summary") or ""
-        lines.append([{"tag": "text", "text": "{}（{}）".format(desc, n["source"]) if desc else "（{}）".format(n["source"])}])
-        ex = explains.get(n["link"])
-        if ex:
-            lines.append([{"tag": "text", "text": " "}])
-            lines.append([{"tag": "text", "text": "📖 深入浅出 · 精简版"}])
-            for para in [p.strip() for p in ex.split("\n") if p.strip()]:
-                lines.append([{"tag": "text", "text": para}])
-            lines.append([{"tag": "text", "text": "👉 想看完整讲解：在火柴人的新闻卡片上右键 →「推送全文到飞书」"}])
-        lines.append([{"tag": "text", "text": " "}])
-    return _feishu_post(c, title or "🤖 AI 新闻速递 · {} 条".format(len(news)), lines)
-
-
-def send_feishu_full(item, explain_md):
-    """把一条新闻的深入浅出全文推到飞书，按段落分成几条发。全部发出去返回 True。"""
-    c = feishu_conf()
-    if not c or not explain_md:
-        return False
-    head = [[{"tag": "text", "text": "原文："}, {"tag": "a", "text": item["title"], "href": item["link"]}],
-            [{"tag": "text", "text": " "}]]
-    chunks = split_lines(head + md_to_post_lines(explain_md, 20000))
-    total = len(chunks)
-    for k, ch in enumerate(chunks, 1):
-        if k > 1:
-            time.sleep(0.4)                       # 飞书群机器人有频率限制，慢一点发
-        t = "📖 深入浅出全文：{}".format(item["title"][:24])
-        if total > 1:
-            t += "（{}/{}）".format(k, total)
-        if not _feishu_post(c, t, ch):
-            log("深入浅出全文第 {}/{} 段没发出去".format(k, total))
-            return False
-    return True
-
-
-# ------------------------------------------------------------------ 深入浅出
-def load_explain_method():
-    """读取项目文件夹里的「深入浅出.md」（写作方法，可以自己改）。"""
-    try:
-        return (APP_DIR / "深入浅出.md").read_text(encoding="utf-8")
-    except Exception:
-        return "请用深入浅出的方式，写一篇 2000 字左右的中文文章，把这条新闻讲清楚。不要编造数据。"
-
-
-def fetch_article_text(url, limit=8000):
-    """抓原文正文（尽力而为：慢网站多等一会儿，失败重试一次；还不行就返回空）。"""
-    try:
-        r = None
-        for attempt in range(2):
-            try:
-                r = requests.get(url, headers=UA, timeout=30)
-                break
-            except (requests.exceptions.Timeout, requests.exceptions.ConnectionError):
-                if attempt == 1:
-                    raise
-                time.sleep(2)
-        r.raise_for_status()
-        soup = BeautifulSoup(r.text, "html.parser")
-        for tag in soup(["script", "style", "nav", "header", "footer", "aside", "form", "noscript"]):
-            tag.decompose()
-        node = soup.find("article") or soup.find("main") or soup.body or soup
-        text = re.sub(r"\n\s*\n+", "\n", node.get_text("\n", strip=True))
-        return text[:limit]
-    except Exception as ex:
-        log("抓原文失败（{}）：{}".format(url, ex))
-        return ""
-
-
-def safe_filename(title, limit=40):
-    t = re.sub(r'[\\/:*?"<>|\n\r\t]+', " ", title).strip()
-    t = re.sub(r"\s+", " ", t)
-    return (t[:limit].rstrip() or "未命名")
-
-
-def explain_cache_path(item):
-    """这条新闻的讲解文件：深入浅出/日期 标题.md（讲过的从索引里找）。"""
-    index = load_json(EXPLAIN_INDEX, {})
-    name = index.get(item["link"])
-    if name and (EXPLAIN_DIR / name).exists():
-        return EXPLAIN_DIR / name
-    date = item.get("date") or today_str()
-    return EXPLAIN_DIR / "{} {}.md".format(date, safe_filename(item["title"]))
-
-
-def remember_explain(item, path):
-    index = load_json(EXPLAIN_INDEX, {})
-    index[item["link"]] = path.name
-    save_json(EXPLAIN_INDEX, index)
-
-
-# ------------------------------------------------------------------ 定期清理
-CLEAN_MARK = DATA_DIR / "last_cleanup.txt"
-
-
-def trim_log(path, max_bytes=1_000_000, keep_bytes=300_000):
-    """日志超过约 1MB，就只保留最后约 300KB。"""
-    try:
-        if not path.exists() or path.stat().st_size <= max_bytes:
-            return False
-        with open(path, "rb") as f:
-            f.seek(-keep_bytes, 2)
-            tail = f.read()
-        tail = tail[tail.find(b"\n") + 1:]          # 从完整的一行开始
-        with open(path, "wb") as f:
-            f.write("==== {} 日志太长，已自动清理旧内容 ====\n".format(
-                datetime.now().strftime("%Y-%m-%d %H:%M")).encode("utf-8"))
-            f.write(tail)
-        return True
-    except Exception as ex:
-        print("清理日志失败：", ex)
-        return False
-
-
-def cleanup_due():
-    """每周一清理一次。周一电脑没开的话，之后第一次运行时补上（距上次满 7 天）。"""
-    try:
-        last = CLEAN_MARK.read_text().strip() if CLEAN_MARK.exists() else ""
-    except Exception:
-        last = ""
-    today = today_str()
-    if last == today:
-        return False
-    if not last:
-        return datetime.now().weekday() == 0
-    try:
-        days = (datetime.strptime(today, "%Y-%m-%d") - datetime.strptime(last, "%Y-%m-%d")).days
-    except Exception:
-        return True
-    return datetime.now().weekday() == 0 or days >= 7
-
-
-def cleanup(cfg, force=False):
-    """每周一做一次：清理日志、过期的深入浅出、旧的用量记录。"""
-    today = today_str()
-    if not force and not cleanup_due():
-        return
-    done = []
-    for path in (APP_DIR / "运行日志.txt", LOG_FILE):
-        if trim_log(path):
-            done.append(path.name)
-
-    keep_days = int(cfg.get("explain_keep_days", 30))
-    removed = 0
-    if keep_days > 0 and EXPLAIN_DIR.exists():
-        cutoff = time.time() - keep_days * 86400
-        for f in EXPLAIN_DIR.glob("*.md"):
-            try:
-                if f.stat().st_mtime < cutoff:
-                    f.unlink()
-                    removed += 1
-            except Exception:
-                pass
-    # 索引里去掉已经不存在的文件
-    index = load_json(EXPLAIN_INDEX, {})
-    alive = {k: v for k, v in index.items() if (EXPLAIN_DIR / v).exists()}
-    if alive != index:
-        save_json(EXPLAIN_INDEX, alive)
-
-    # 用量记录只留最近 400 天
-    usage = load_json(USAGE_FILE, {})
-    if len(usage) > 400:
-        save_json(USAGE_FILE, {k: usage[k] for k in sorted(usage)[-400:]})
-
-    try:
-        CLEAN_MARK.write_text(today)
-    except Exception:
-        pass
-    if done or removed:
-        log("定期清理：{}{}".format("精简了 " + "、".join(done) + "；" if done else "",
-                                  "删除了 {} 篇超过 {} 天的深入浅出".format(removed, keep_days) if removed else ""))
-
-
-def migrate_old_explains():
-    """把旧版存在隐藏文件夹里的讲解，搬到项目的「深入浅出」文件夹并改成可读的名字。"""
-    try:
-        if not OLD_EXPLAIN_DIR.exists():
-            return
-        olds = list(OLD_EXPLAIN_DIR.glob("*.md"))
-        if not olds:
-            return
-        EXPLAIN_DIR.mkdir(exist_ok=True)
-        by_hash = {}
-        for n in load_json(HISTORY_FILE, []):
-            if n.get("link"):
-                by_hash[hashlib.md5(n["link"].encode("utf-8")).hexdigest()] = n
-        for f in olds:
-            n = by_hash.get(f.stem)
-            if n:
-                item = dict(n)
-                item.setdefault("date", news_date(n) or today_str())
-                dest = explain_cache_path(item)
-                remember_explain(item, dest)
-            else:
-                dest = EXPLAIN_DIR / "早期讲解 {}.md".format(f.stem[:8])
-            if not dest.exists():
-                dest.write_text(f.read_text(encoding="utf-8"), encoding="utf-8")
-            f.unlink()
-        log("已把 {} 篇旧讲解搬到「深入浅出」文件夹".format(len(olds)))
-    except Exception as ex:
-        log("搬旧讲解失败：{}".format(ex))
-
-
-def web_search(query, n=5):
-    """用 DuckDuckGo 搜索（不需要 Key），返回前几条结果。"""
-    from urllib.parse import parse_qs, unquote, urlparse
-    r = requests.post("https://html.duckduckgo.com/html/", data={"q": query}, headers=UA, timeout=15)
+        raise RuntimeError("config.json 里没有 news_url")
+    r = requests.get(url, headers=UA, timeout=20, params={"t": int(time.time() // 60)})   # 加个参数，少吃缓存
+    if r.status_code == 404:
+        raise RuntimeError("云端还没有新闻文件（云端大脑可能还没跑过）")
     r.raise_for_status()
-    soup = BeautifulSoup(r.text, "html.parser")
-    out = []
-    for res in soup.select(".result"):
-        a = res.select_one(".result__a")
-        if not a or not a.get("href"):
-            continue
-        href = a["href"]
-        if "uddg=" in href:   # DuckDuckGo 的跳转链接，取出真实地址
-            href = unquote(parse_qs(urlparse(href).query).get("uddg", [href])[0])
-        sn = res.select_one(".result__snippet")
-        out.append({"title": a.get_text(" ", strip=True), "url": href,
-                    "snippet": sn.get_text(" ", strip=True) if sn else ""})
-        if len(out) >= n:
-            break
+    data = r.json()
+    if int(data.get("version", 0)) > FORMAT_VERSION:
+        raise RuntimeError("云端的新闻格式更新了，桌面火柴人也需要更新")
+    news = [n for n in data.get("news", []) if n.get("link") and n.get("title")]
+    save_json(NEWS_CACHE, data)
+    return news, data.get("updated", 0)
+
+
+def cached_news():
+    data = load_json(NEWS_CACHE, {})
+    return (data.get("news", []) if isinstance(data, dict) else []), (data.get("updated", 0) if isinstance(data, dict) else 0)
+
+
+def pick_display(news, days=3):
+    """点小人时看什么：今天的全部（新的在前）+ 之前每天最重要的那 1 条。永远不会空着。"""
+    today = [n for n in news if n.get("date") == today_str()]
+    today.sort(key=lambda n: n.get("added", 0), reverse=True)
+    out = list(today)
+    for d, name in ((1, "昨天"), (2, "前天"))[:max(0, days - 1)]:
+        day = [n for n in news if n.get("date") == day_str(d)]
+        if day:
+            best = dict(max(day, key=lambda n: (n.get("score", 0), n.get("major", False))))
+            best["_label"] = name + "最重要"
+            out.append(best)
     return out
 
 
-EXPLAIN_TOOLS = [
-    {"type": "function", "function": {
-        "name": "web_search",
-        "description": "在网上搜索背景资料。只在原文信息不够、或有需要查证的概念/数据时使用。",
-        "parameters": {"type": "object", "properties": {
-            "query": {"type": "string", "description": "搜索关键词，简短具体"}}, "required": ["query"]}}},
-    {"type": "function", "function": {
-        "name": "open_url",
-        "description": "打开一个网页，读取正文（最多约 4000 字）。用来细读搜索结果里最相关的一两条。",
-        "parameters": {"type": "object", "properties": {
-            "url": {"type": "string", "description": "网页地址"}}, "required": ["url"]}}},
-]
+class Fetcher(QObject):
+    done = pyqtSignal(object, float, str)   # 新闻列表（失败为 None）, 云端更新时间, 错误信息
 
-AGENT_RULES = """
+    def __init__(self, cfg):
+        super().__init__()
+        self.cfg = cfg
 
-# 查资料（你可以自己决定要不要用）
-你有两个工具：web_search（搜索）和 open_url（打开网页读正文）。
-- 原文已经够讲清楚，就**不要查**，直接写。
-- 只有原文信息不足、有不懂的概念、或需要查证某个数字时才查。
-- **原文没抓到时，一定要查**：搜同一件事的其他报道（别家媒体、官方博客、论文、发布方公告），不要只盯着原文链接。某个网页打不开就换下一个，别在一处耗光次数。
-- 搜索结果的摘要本身也是信息，可以先看摘要判断哪个最值得打开。
-- 最多一共调用 {max_calls} 次工具，用完就必须直接写文章。先想清楚最想查什么再查。
-- 查到的外部信息也要遵守诚实要求：只用你在搜索结果/网页里真实看到的内容。
-- 如果用了查到的资料，在文章最后加一节「参考资料」，列出用到的网页标题和链接。"""
+    def start(self):
+        threading.Thread(target=self._run, daemon=True).start()
 
-
-def run_tool(name, args, used_urls, left=0):
-    try:
-        if name == "web_search":
-            res = web_search(args.get("query", ""))
-            if not res:
-                return "没有搜到结果。"
-            return "\n".join("{}. {}\n   {}\n   {}".format(i + 1, r["title"], r["url"], r["snippet"][:200])
-                             for i, r in enumerate(res))
-        if name == "open_url":
-            url = args.get("url", "")
-            text = fetch_article_text(url, limit=4000)
-            if text:
-                used_urls.append(url)
-            if text:
-                return text
-            return ("这个网页打不开（可能太慢或拒绝访问）。不要再打开它了。你还剩 {} 次工具调用："
-                    "换个关键词搜索，或者打开搜索结果里其他媒体、官方网站对同一件事的报道。").format(left)
-        return "没有这个工具。"
-    except Exception as ex:
-        return "工具出错：{}".format(ex)
-
-
-def explain_news(cfg, item, key, progress=None):
-    """返回 (文章 markdown, 这次花费)。讲过的直接读缓存，不重复花钱。
-    会自己决定要不要上网查资料，但有三道闸：每篇最多查几次、每篇 token 上限、每天花费上限。"""
-    path = explain_cache_path(item)
-    if path.exists():
-        return path.read_text(encoding="utf-8"), 0.0
-    from openai import OpenAI
-    check_daily_budget(cfg)
-    say = progress or (lambda t: None)
-    say("读原文")
-    article = fetch_article_text(item["link"])
-    user = ("请把这条新闻给我讲清楚。\n\n标题：{}\n来源：{}\n摘要：{}\n链接：{}\n\n原文节选（可能不完整）：\n{}"
-            .format(item["title"], item["source"], item.get("summary", ""), item["link"],
-                    article or "（没能抓到原文，请只基于标题和摘要讲你能确定的部分，必要时可以查资料）"))
-    use_agent = cfg.get("explain_agent", True)
-    max_calls = int(cfg.get("explain_max_tool_calls", 5))
-    max_tokens = int(cfg.get("explain_max_tokens", 60000))
-    system = load_explain_method() + (AGENT_RULES.format(max_calls=max_calls) if use_agent else "")
-    messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
-    client = OpenAI(api_key=key, base_url=cfg["base_url"], timeout=300)
-
-    cost, tokens, calls, used_urls = 0.0, 0, 0, []
-    resp = None
-    for _round in range(max_calls + 2):            # 轮数也有上限，防止死循环
-        allow_tools = use_agent and calls < max_calls and tokens < max_tokens
-        kwargs = {"model": cfg["model"], "messages": messages}
-        if use_agent:
-            kwargs["tools"] = EXPLAIN_TOOLS
-            kwargs["tool_choice"] = "auto" if allow_tools else "none"
-        say("写讲解" if not allow_tools else "思考")
-        resp = client.chat.completions.create(**kwargs)
-        u = getattr(resp, "usage", None)
+    def _run(self):
         try:
-            cost += record_usage(cfg, u)
+            news, updated = download_news(self.cfg)
+            self.done.emit(news, float(updated or 0), "")
         except Exception as ex:
-            log("记录用量失败：{}".format(ex))
-        tokens += (getattr(u, "total_tokens", 0) or 0) if u else 0
-        msg = resp.choices[0].message
-        tcs = getattr(msg, "tool_calls", None) or []
-        if not tcs:
-            break
-        # AI 想用工具：记下它的请求，执行（超额的直接拒绝）
-        am = {"role": "assistant", "content": msg.content or "",
-              "tool_calls": [{"id": t.id, "type": "function",
-                              "function": {"name": t.function.name, "arguments": t.function.arguments}}
-                             for t in tcs]}
-        rc = getattr(msg, "reasoning_content", None)
-        if rc:
-            am["reasoning_content"] = rc
-        messages.append(am)
-        for t in tcs:
-            try:
-                args = json.loads(t.function.arguments or "{}")
-            except Exception:
-                args = {}
-            if calls >= max_calls or tokens >= max_tokens:
-                result = "已经达到查资料的上限，不能再查了，请直接用现有信息写文章。"
-            else:
-                calls += 1
-                what = args.get("query") or args.get("url", "")
-                say("{} {}/{}：{}".format("搜索" if t.function.name == "web_search" else "读网页",
-                                         calls, max_calls, what[:30]))
-                log("深入浅出查资料 {}/{}：{} {}".format(calls, max_calls, t.function.name, what))
-                result = run_tool(t.function.name, args, used_urls, left=max_calls - calls)
-            messages.append({"role": "tool", "tool_call_id": t.id, "content": result})
-    log("深入浅出：查资料 {} 次，约 {} tokens，¥{:.4f}".format(calls, tokens, cost))
-    text = ((resp.choices[0].message.content if resp else "") or "").strip()
-    if text:
-        text += "\n\n---\n\n*来源：{} · [原文链接]({}) · 讲解生成于 {}{}*\n".format(
-            item["source"], item["link"], datetime.now().strftime("%Y-%m-%d %H:%M"),
-            " · 查了 {} 次资料".format(calls) if calls else " · 没有额外查资料")
-        EXPLAIN_DIR.mkdir(exist_ok=True)
-        path.write_text(text, encoding="utf-8")
-        remember_explain(item, path)
-    return text, cost
+            log("下载云端新闻失败：{}".format(ex))
+            self.done.emit(None, 0.0, str(ex))
 
 
+# ------------------------------------------------------------------ 深入浅出（后台写，写完开阅读窗口）
 class Explainer(QObject):
     done = pyqtSignal(object, str, str)   # item, 文章, 错误信息
     progress = pyqtSignal(str)
@@ -1334,48 +121,195 @@ class Explainer(QObject):
             self.done.emit(item, "", str(ex))
 
 
+# ------------------------------------------------------------------ 电子书排版
+# 深入浅出阅读窗口的配色：米黄纸张 + 深棕正文，重点用荧光笔、标题用赭红
+BOOK = {
+    "paper": "#f6efdf", "ink": "#3d3328", "muted": "#8b7d6b", "rule": "#e3d6bb",
+    "h1": "#7c2d12", "h2": "#9a4a1c", "h3": "#5b6b3a",
+    "em": "#8a5a2b", "strong": "#7a1f12", "mark": "#f3dc95",
+    "quote_bg": "#efe4c9", "quote_bar": "#c9a86a", "key_bg": "#f1e2bf", "key_bar": "#b4541f",
+    "link": "#2f5d7c", "code_bg": "#ece2cb",
+}
+BOOK_FONTS = "'Songti SC', 'STSong', 'Noto Serif CJK SC', 'Source Han Serif SC', serif"
+
+
+def _inline_md(t):
+    """一行文字里的 Markdown：加粗 = 荧光笔重点，斜体 = 换色，链接、行内代码。"""
+    import html as _h
+    codes = []
+    t = re.sub(r"`([^`]+)`", lambda m: codes.append(m.group(1)) or "\x00{}\x00".format(len(codes) - 1), t)
+    links = []
+    t = re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+)\)",
+               lambda m: links.append((m.group(1), m.group(2))) or "\x01{}\x01".format(len(links) - 1), t)
+    t = _h.escape(t, quote=False)
+    t = re.sub(r"(?<![\"'=])(https?://[^\s<，。；）)]+)",
+               lambda m: "<a href='{0}' style='color:{1};text-decoration:none;'>{0}</a>".format(m.group(1), BOOK["link"]), t)
+    t = re.sub(r"\*\*(.+?)\*\*|__(.+?)__",
+               lambda m: "<span style='color:{};font-weight:700;background-color:{};'>{}</span>".format(
+                   BOOK["strong"], BOOK["mark"], m.group(1) or m.group(2)), t)
+    t = re.sub(r"(?<![*\w])\*(?!\s)(.+?)(?<!\s)\*(?!\*)",
+               lambda m: "<i style='color:{};'>{}</i>".format(BOOK["em"], m.group(1)), t)
+    t = re.sub(r"\x01(\d+)\x01", lambda m: "<a href='{1}' style='color:{2};text-decoration:none;'>{0}</a>".format(
+        _h.escape(links[int(m.group(1))][0]), links[int(m.group(1))][1], BOOK["link"]), t)
+    t = re.sub(r"\x00(\d+)\x00", lambda m: "<span style='font-family:Menlo,monospace;font-size:13px;"
+               "background-color:{};'>&nbsp;{}&nbsp;</span>".format(BOOK["code_bg"], _h.escape(codes[int(m.group(1))])), t)
+    return t
+
+
+def _box(inner, bg, bar, pad=12):
+    """带左侧色条的卡片（Qt 富文本不支持单边框，用两格表格模拟）。"""
+    return ("<table width='100%' cellspacing='0' cellpadding='0' style='margin:6px 0 16px 0;'><tr>"
+            "<td width='4' style='background-color:{bar};'></td>"
+            "<td style='background-color:{bg};padding:{p}px {p2}px;'>{inner}</td></tr></table>"
+            .format(bar=bar, bg=bg, p=pad, p2=pad + 4, inner=inner))
+
+
+def md_to_book_html(md, fs=16):
+    """把深入浅出的 Markdown 排成电子书样式的 HTML。"""
+    lines = md.replace("\r\n", "\n").split("\n")
+    out, para, i = [], [], 0
+    P = "<p style='margin:0 0 14px 0;line-height:150%;text-indent:" + str(fs * 2) + "px;'>{}</p>"
+
+    def flush():
+        if para:
+            text = " ".join(x.strip() for x in para).strip()
+            if re.fullmatch(r"\*\*[^*]+\*\*", text):      # 整段加粗 = 核心一句话，做成重点卡片
+                inner = "<p style='margin:0;line-height:150%;color:{};font-weight:700;'>{}</p>".format(
+                    BOOK["strong"], _inline_md(text[2:-2]))
+                out.append(_box(inner, BOOK["key_bg"], BOOK["key_bar"], 14))
+            else:
+                out.append(P.format(_inline_md(text)))
+            para.clear()
+
+    while i < len(lines):
+        ln = lines[i]
+        st = ln.strip()
+        if not st:
+            flush(); i += 1; continue
+        m = re.match(r"^(#{1,4})\s+(.*)$", st)
+        if m:
+            flush()
+            lv, txt = len(m.group(1)), _inline_md(m.group(2).strip())
+            if lv == 1:
+                out.append("<h1 style='color:{};font-size:{}px;font-weight:700;margin:6px 0 4px 0;line-height:125%;'>{}</h1>"
+                           "<hr style='background-color:{};height:1px;border:none;margin:4px 0 18px 0;'/>".format(BOOK["h1"], fs + 8, txt, BOOK["rule"]))
+            elif lv == 2:
+                out.append("<h2 style='color:{};font-size:{}px;font-weight:700;margin:22px 0 10px 0;'>"
+                           "<span style='color:{};'>❖</span>&nbsp;{}</h2>".format(BOOK["h2"], fs + 3, BOOK["key_bar"], txt))
+            else:
+                out.append("<h3 style='color:{};font-size:{}px;font-weight:700;margin:16px 0 8px 0;'>{}</h3>".format(BOOK["h3"], fs + 1, txt))
+            i += 1; continue
+        if re.fullmatch(r"(-{3,}|\*{3,}|_{3,})", st):
+            flush()
+            out.append("<p align='center' style='color:{};margin:10px 0 16px 0;'>· · ·</p>".format(BOOK["muted"]))
+            i += 1; continue
+        if st.startswith(">"):
+            flush()
+            q = []
+            while i < len(lines) and lines[i].strip().startswith(">"):
+                q.append(lines[i].strip()[1:].strip()); i += 1
+            inner = "".join("<p style='margin:0 0 4px 0;line-height:150%;color:{};'>{}</p>".format(BOOK["em"], _inline_md(x))
+                            for x in " ".join(q).split("  ") if x.strip()) or ""
+            out.append(_box(inner, BOOK["quote_bg"], BOOK["quote_bar"]))
+            continue
+        if st.startswith("|") and i + 1 < len(lines) and re.match(r"^\|?\s*:?-{2,}", lines[i + 1].strip()):
+            flush()
+            rows = []
+            while i < len(lines) and lines[i].strip().startswith("|"):
+                if not re.match(r"^\|?\s*:?-{2,}", lines[i].strip()):
+                    rows.append([c.strip() for c in lines[i].strip().strip("|").split("|")])
+                i += 1
+            h = "<table width='100%' cellspacing='0' cellpadding='7' style='margin:4px 0 16px 0;border-collapse:collapse;'>"
+            for k, r in enumerate(rows):
+                bg = BOOK["quote_bg"] if k == 0 else (BOOK["paper"] if k % 2 else "#f1e8d4")
+                h += "<tr>" + "".join("<td style='background-color:{};border:1px solid {};{}'>{}</td>".format(
+                    bg, BOOK["rule"], "font-weight:700;color:{};".format(BOOK["h2"]) if k == 0 else "", _inline_md(c)) for c in r) + "</tr>"
+            out.append(h + "</table>")
+            continue
+        m = re.match(r"^(\s*)([-*+]|\d+[.)])\s+(.*)$", ln)
+        if m:
+            flush()
+            items, ordered = [], bool(re.match(r"\d", m.group(2)))
+            while i < len(lines):
+                mm = re.match(r"^(\s*)([-*+]|\d+[.)])\s+(.*)$", lines[i])
+                if mm:
+                    items.append(mm.group(3)); i += 1
+                elif lines[i].startswith("  ") and lines[i].strip() and items:
+                    items[-1] += " " + lines[i].strip(); i += 1
+                else:
+                    break
+            h = "<table cellspacing='0' cellpadding='0' style='margin:0 0 14px 0;'>"
+            for k, it in enumerate(items, 1):
+                mark = "{}.".format(k) if ordered else "•"
+                h += ("<tr><td width='30' align='right' valign='top' style='color:{};font-weight:700;padding:0 8px 6px 0;'>{}</td>"
+                      "<td valign='top' style='line-height:150%;padding:0 0 8px 0;'>{}</td></tr>").format(BOOK["key_bar"], mark, _inline_md(it))
+            out.append(h + "</table>")
+            continue
+        para.append(ln); i += 1
+    flush()
+    return ("<html><body style='color:{ink};font-family:{font};font-size:{fs}px;'>{body}"
+            "<p align='center' style='color:{muted};margin:28px 0 8px 0;'>— 完 —</p></body></html>"
+            .format(ink=BOOK["ink"], font=BOOK_FONTS, fs=fs, body="".join(out), muted=BOOK["muted"]))
+
+
 class ReaderWindow(QWidget):
-    """深入浅出的阅读窗口：普通窗口，可以拖动、缩放、关闭。"""
+    """深入浅出的阅读窗口：电子书风格（米黄纸张、宋体、重点荧光笔），可以拖动、缩放、调字号。"""
 
     def __init__(self, item, text):
         super().__init__(None, Qt.WindowType.Window)
         self.setWindowTitle("深入浅出 · " + item["title"])
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        self.resize(620, 760)
-        self.setStyleSheet("QWidget{background:#fbfaf7;}")
+        self.resize(660, 820)
+        self.md = text
+        self.zoom = 0
+        self.setStyleSheet("QWidget{{background:{};}}".format(BOOK["paper"]))
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
 
         bar = QFrame()
         bar.setObjectName("bar")
-        bar.setStyleSheet("#bar{background:#ffffff;border-bottom:1px solid #ebe8e1;}"
-                          "QLabel{background:transparent;border:none;}")
-        bl = QVBoxLayout(bar)
-        bl.setContentsMargins(22, 14, 22, 12)
-        src = QLabel("深入浅出 · 来源：{}　<a href='{}' style='color:#3949ab;text-decoration:none;'>打开原文 →</a>"
-                     .format(item["source"], item["link"]))
+        bar.setStyleSheet("#bar{{background:#efe5cf;border-bottom:1px solid {};}}"
+                          "QLabel{{background:transparent;border:none;}}"
+                          "QPushButton{{background:transparent;border:1px solid {};border-radius:6px;"
+                          "color:{};font-size:12px;padding:2px 8px;}}"
+                          "QPushButton:hover{{background:#e6d9bb;}}".format(BOOK["rule"], BOOK["rule"], BOOK["muted"]))
+        bl = QHBoxLayout(bar)
+        bl.setContentsMargins(22, 10, 16, 10)
+        src = QLabel("📖 深入浅出 · {}　<a href='{}' style='color:{};text-decoration:none;'>打开原文 →</a>"
+                     .format(item["source"], item["link"], BOOK["link"]))
         src.setOpenExternalLinks(True)
-        src.setStyleSheet("color:#8a8f98;font-size:12px;")
-        bl.addWidget(src)
+        src.setStyleSheet("color:{};font-size:12px;".format(BOOK["muted"]))
+        bl.addWidget(src, 1)
+        for label, d in (("A−", -1), ("A+", 1)):
+            b = QPushButton(label)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.clicked.connect(lambda _=False, d=d: self.set_zoom(self.zoom + d))
+            bl.addWidget(b)
         lay.addWidget(bar)
 
-        view = QTextBrowser()
-        view.setOpenExternalLinks(True)
-        view.setFrameShape(QFrame.Shape.NoFrame)
-        view.document().setDefaultStyleSheet(
-            "body{color:#24292f;} h1{font-size:22px;} h2{font-size:18px;} "
-            "p{line-height:170%;margin:0 0 12px 0;} li{line-height:170%;} strong{color:#111;}")
-        view.document().setDocumentMargin(26)
-        f = view.font()
-        f.setPointSize(15)
-        view.setFont(f)
-        view.setStyleSheet("QTextBrowser{background:#fbfaf7;border:none;}")
-        view.setMarkdown(text)
-        lay.addWidget(view)
+        self.view = QTextBrowser()
+        self.view.setOpenExternalLinks(True)
+        self.view.setFrameShape(QFrame.Shape.NoFrame)
+        self.view.document().setDocumentMargin(40)
+        self.view.setStyleSheet(
+            "QTextBrowser{{background:{};border:none;selection-background-color:{};}}"
+            "QScrollBar:vertical{{background:transparent;width:8px;margin:4px;}}"
+            "QScrollBar::handle:vertical{{background:#d8c9a8;border-radius:4px;min-height:40px;}}"
+            "QScrollBar::add-line,QScrollBar::sub-line{{height:0;}}".format(BOOK["paper"], BOOK["mark"]))
+        self.view.setHtml(md_to_book_html(text, 17))
+        lay.addWidget(self.view)
 
         scr = QGuiApplication.primaryScreen().availableGeometry()
-        self.move(scr.center().x() - self.width() // 2, scr.top() + 60)
+        self.move(scr.center().x() - self.width() // 2, scr.top() + 50)
+
+    def set_zoom(self, z):
+        """A−/A+：按新字号重新排版，并停在原来读到的位置。"""
+        self.zoom = max(-3, min(8, z))
+        sb = self.view.verticalScrollBar()
+        ratio = sb.value() / max(1, sb.maximum())
+        self.view.setHtml(md_to_book_html(self.md, 17 + self.zoom * 2))
+        QTimer.singleShot(0, lambda: sb.setValue(int(ratio * sb.maximum())))
 
 
 class StatusBus(QObject):
@@ -1385,315 +319,19 @@ class StatusBus(QObject):
     done = pyqtSignal(bool, str)    # 结束：成功亮蓝灯 / 失败亮紫灯
 
 
-class Worker(QObject):
-    done = pyqtSignal(list, str)
-
-    def __init__(self, cfg):
-        super().__init__()
-        self.cfg = cfg
-
-    def start(self):
-        threading.Thread(target=self._run, daemon=True).start()
-
-    def _run(self):
-        try:
-            news, msg = self.job()
-        except Exception as ex:
-            log("出错：{}".format(ex))
-            news, msg = [], "出错了：{}".format(ex)
-        self.done.emit(news, msg)
-
-    def job(self):
-        seen_list = load_json(SEEN_FILE, None)
-        first_run = seen_list is None
-        seen_list = seen_list or []
-        seen = set(seen_list)
-
-        items = fetch_all(self.cfg["sources"])
-        if not items:
-            return [], "一条都没抓到，可能是网络有问题"
-
-        new, ids = [], set()
-        for x in items:
-            if x["id"] not in seen and x["id"] not in ids:
-                ids.add(x["id"])
-                new.append(x)
-
-        if first_run:
-            # 第一次运行：只看今天发布的，其余当作看过，免得一下刷屏
-            cands = [x for x in new if x["ts"] and is_today_ts(x["ts"])]
-        else:
-            # 只推今天发布的新闻，前一天的不要
-            cands = [x for x in new if x["ts"] is None or is_today_ts(x["ts"])]
-        cands.sort(key=lambda x: x["ts"] or time.time(), reverse=True)
-        cands = cands[:40]
-
-        def mark_seen():
-            seen_list.extend(x["id"] for x in new)
-            save_json(SEEN_FILE, seen_list[-5000:])
-
-        if not cands:
-            mark_seen()
-            return [], "暂时没有新新闻"
-
-        key = get_api_key()
-        if key:
-            news = summarize(self.cfg, cands, key)  # 失败会抛异常，下次重试
-        else:
-            n = int(self.cfg.get("max_news_per_push", 3))
-            news = [make_news(c, c["title"], "（还没设置 DeepSeek API Key，先显示原标题）")
-                    for c in cands[:n]]
-        mark_seen()
-        log("本轮：新条目 {} 条，推送 {} 条".format(len(new), len(news)))
-        return news, "" if news else "有新内容，但都不太值得推"
-
-
 # ------------------------------------------------------------------ 气泡卡片
 TEXT_DARK = "#1f2430"
 TEXT_GRAY = "#6b7280"
 
 
 def reason_line(it):
-    if it.get("explore"):
-        icon = "🔭"
-    elif it.get("major"):
-        icon = "⭐"
-    else:
-        icon = "💡"
-    text = it.get("reason") or ""
-    if not text and not it.get("topic"):
-        return ""
-    tag = "　#" + it["topic"] if it.get("topic") else ""
-    return "{} {}{}".format(icon, text, tag).strip()
-
-
-class SourcesWindow(QWidget):
-    """右键「管理信息源」：开关、删除、粘贴链接添加。改完马上生效，不用重启。"""
-    added = pyqtSignal(object, object, str)   # 源设置, 试抓到的条目, 错误信息（或 AI 的说明）
-    progress = pyqtSignal(str)
-
-    def __init__(self, pet):
-        super().__init__(None, Qt.WindowType.Window)
-        self.pet = pet
-        self.busy = False
-        self.setWindowTitle("火柴人 · 信息源")
-        self.resize(560, 600)
-        self.setStyleSheet(
-            "QWidget{background:#fbfaf7;color:#1f2430;font-size:13px;}"
-            "QLineEdit{background:#fff;border:1px solid #dcd8cf;border-radius:8px;padding:8px 10px;}"
-            "QLineEdit:focus{border-color:#7c8cf8;}"
-            "QPushButton{background:#fff;border:1px solid #dcd8cf;border-radius:8px;padding:7px 14px;}"
-            "QPushButton:hover{background:#f3f1ec;}"
-            "QPushButton#add{background:#3949ab;color:#fff;border:none;}"
-            "QPushButton#add:hover{background:#2f3d93;}"
-            "QPushButton#add:disabled{background:#9aa3d6;}"
-            "QPushButton#del{border:none;color:#9ca3af;padding:4px 8px;background:transparent;}"
-            "QPushButton#del:hover{color:#e5484d;}"
-            "QScrollArea{border:none;}"
-            "QCheckBox::indicator{width:16px;height:16px;border:1.5px solid #c9c4b8;border-radius:4px;background:#fff;}"
-            "QCheckBox::indicator:checked{background:#3949ab;border-color:#3949ab;}")
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(22, 18, 22, 18)
-        lay.setSpacing(10)
-
-        tip = QLabel("粘贴网站或 RSS 链接；没有链接就直接写名字（比如「数字生命卡兹克」），AI 会自己上网去找。"
-                     "都会先试抓一次，确认能用才加上。")
-        tip.setWordWrap(True)
-        tip.setStyleSheet("color:#6b7280;font-size:12px;")
-        lay.addWidget(tip)
-        row = QHBoxLayout()
-        self.input = QLineEdit()
-        self.input.setPlaceholderText("链接，或者直接说名字：如 数字生命卡兹克")
-        self.input.returnPressed.connect(self.add)
-        row.addWidget(self.input, 1)
-        self.add_btn = QPushButton("添加")
-        self.add_btn.setObjectName("add")
-        self.add_btn.clicked.connect(self.add)
-        row.addWidget(self.add_btn)
-        lay.addLayout(row)
-        self.status = QLabel("")
-        self.status.setWordWrap(True)
-        self.status.setStyleSheet("font-size:12px;color:#6b7280;")
-        self.status.hide()
-        lay.addWidget(self.status)
-
-        self.count_lbl = QLabel("")
-        self.count_lbl.setStyleSheet("color:#6b7280;font-size:12px;margin-top:6px;")
-        lay.addWidget(self.count_lbl)
-        self.scroll = QScrollArea()
-        self.scroll.setWidgetResizable(True)
-        lay.addWidget(self.scroll, 1)
-        foot = QLabel("取消勾选 = 暂停这个源（设置留着，随时再开）。改动立刻保存到 config.json，下一轮抓新闻就生效。")
-        foot.setWordWrap(True)
-        foot.setStyleSheet("color:#9ca3af;font-size:11px;")
-        lay.addWidget(foot)
-
-        self.added.connect(self.on_added)
-        self.find_cost = 0.0
-        self.progress.connect(lambda t: self.say("🔎 AI 正在找「{}」：{}　（这次已花 ¥{:.3f}）".format(
-            self.want, t, usage_summary()[0]["cost"] - self.find_cost)))
-        self.refresh()
-        scr = QGuiApplication.primaryScreen().availableGeometry()
-        self.move(scr.center().x() - self.width() // 2, scr.top() + 80)
-
-    @property
-    def sources(self):
-        return self.pet.cfg.setdefault("sources", [])
-
-    def refresh(self):
-        box = QWidget()
-        v = QVBoxLayout(box)
-        v.setContentsMargins(0, 0, 12, 0)
-        v.setSpacing(6)
-        on = sum(1 for s in self.sources if s.get("enabled", True))
-        self.count_lbl.setText("现在的信息源：{} 个，开着 {} 个".format(len(self.sources), on))
-        for i, s in enumerate(self.sources):
-            card = QFrame()
-            card.setObjectName("card")
-            card.setStyleSheet("#card{background:#fff;border:1px solid #ebe8e1;border-radius:10px;}"
-                               "QLabel,QCheckBox{background:transparent;}")
-            h = QHBoxLayout(card)
-            h.setContentsMargins(12, 8, 6, 8)
-            cb = QCheckBox()
-            cb.setChecked(s.get("enabled", True))
-            cb.toggled.connect(lambda val, idx=i: self.toggle(idx, val))
-            h.addWidget(cb)
-            col = QVBoxLayout()
-            col.setSpacing(2)
-            kind = "RSS" if s.get("type", "rss") == "rss" else "网页"
-            name = QLabel("<b>{}</b>　<span style='color:#9ca3af;font-size:11px;'>{}</span>".format(s["name"], kind))
-            col.addWidget(name)
-            st = SOURCE_STATS.get(s["url"])
-            if not s.get("enabled", True):
-                info, color = "已暂停", "#9ca3af"
-            elif st is None:
-                info, color = "还没抓过", "#9ca3af"
-            elif st["ok"]:
-                info, color = "上次拿到 {} 条".format(st["n"]), ("#3f9b5c" if st["n"] else "#b7791f")
-            else:
-                info, color = "上次抓取失败", "#e5484d"
-            u = s["url"] if len(s["url"]) <= 52 else s["url"][:50] + "…"
-            sub = QLabel("<span style='color:{};'>{}</span>　<span style='color:#9ca3af;'>{}</span>".format(color, info, u))
-            sub.setStyleSheet("font-size:11px;")
-            sub.setToolTip(s["url"] + ("\n" + st.get("err", "") if st and not st["ok"] else ""))
-            col.addWidget(sub)
-            h.addLayout(col, 1)
-            d = QPushButton("删除")
-            d.setObjectName("del")
-            d.clicked.connect(lambda _=False, idx=i: self.delete(idx))
-            h.addWidget(d)
-            v.addWidget(card)
-        v.addStretch(1)
-        self.scroll.setWidget(box)
-
-    def save(self):
-        try:
-            save_sources(self.sources)
-            return True
-        except Exception as ex:
-            self.say("保存失败：{}".format(ex), "#e5484d")
-            return False
-
-    def say(self, text, color="#6b7280"):
-        self.status.setText(text)
-        self.status.setStyleSheet("font-size:12px;color:{};".format(color))
-        self.status.show()
-
-    def toggle(self, idx, val):
-        s = self.sources[idx]
-        if val:
-            s.pop("enabled", None)
-        else:
-            s["enabled"] = False
-        if self.save():
-            self.say("{}「{}」".format("已打开" if val else "已暂停", s["name"]))
-            log("信息源：{} {}".format("打开" if val else "暂停", s["name"]))
-        self.refresh()
-
-    def delete(self, idx):
-        s = self.sources[idx]
-        ans = QMessageBox.question(self, "删除信息源", "确定删除「{}」吗？\n{}".format(s["name"], s["url"]))
-        if ans != QMessageBox.StandardButton.Yes:
-            return
-        self.sources.pop(idx)
-        if self.save():
-            self.say("已删除「{}」".format(s["name"]))
-            log("信息源：删除 {} {}".format(s["name"], s["url"]))
-        self.refresh()
-
-    def add(self):
-        url = self.input.text().strip()
-        if not url or self.busy:
-            return
-        norm = lambda x: re.sub(r"^https?://(www\.)?", "", x).rstrip("/").lower()
-        for s in self.sources:
-            if norm(s["url"]) == norm(url):
-                self.say("「{}」已经在列表里了".format(s["name"]), "#b7791f")
-                return
-        is_link = bool(re.match(r"^(https?://)?[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(:\d+)?(/\S*)?$", url))
-        if not is_link:
-            key = get_api_key()
-            if not key:
-                self.say("让 AI 找源需要 DeepSeek API Key，先右键「设置 DeepSeek API Key」，或者直接贴链接。", "#b7791f")
-                return
-        self.busy = True
-        self.want = url
-        self.add_btn.setEnabled(False)
-        self.input.setEnabled(False)
-        if is_link:
-            self.add_btn.setText("检查中…")
-            self.say("正在看这个网站怎么抓（找 RSS → 试常见地址 → 读网页），大概 5–30 秒…")
-        else:
-            self.add_btn.setText("AI 找源中…")
-            self.find_cost = usage_summary()[0]["cost"]
-            self.say("🔎 AI 正在上网找「{}」，可能要一两分钟…".format(url))
-        cfg = self.pet.cfg
-
-        def run():
-            try:
-                if is_link:
-                    src, items = detect_source(url)
-                    note = ""
-                else:
-                    src, items, note = find_source_agent(cfg, url, key, progress=self.progress.emit)
-                src["_note"] = note
-                self.added.emit(src, items, "")
-            except Exception as ex:
-                self.added.emit(None, None, str(ex))
-        threading.Thread(target=run, daemon=True).start()
-
-    def on_added(self, src, items, err):
-        self.busy = False
-        self.add_btn.setEnabled(True)
-        self.input.setEnabled(True)
-        self.add_btn.setText("添加")
-        note = src.pop("_note", "") if src else ""
-        if err:
-            self.say("没加上：" + err, "#e5484d")
-            return
-        norm = lambda x: re.sub(r"^https?://(www\.)?", "", x).rstrip("/").lower()
-        for s in self.sources:
-            if norm(s["url"]) == norm(src["url"]):
-                self.say("这个网站的 RSS「{}」已经在列表里了".format(s["name"]), "#b7791f")
-                return
-        names = {s["name"] for s in self.sources}
-        base, k = src["name"], 2
-        while src["name"] in names:
-            src["name"] = "{}{}".format(base, k)
-            k += 1
-        self.sources.append(src)
-        if not self.save():
-            self.sources.pop()
-            return
-        SOURCE_STATS[src["url"]] = {"n": len(items), "ok": True, "t": time.time()}
-        mark_items_seen(items)
-        log("信息源：添加 {}（{}）{}".format(src["name"], src["type"], src["url"]))
-        sample = "、".join("《{}》".format(x["title"][:24]) for x in items[:2])
-        self.say("✅ 加好了：{}（{}），试抓到 {} 条，比如 {}。下一轮抓新闻就会用上。{}".format(
-            src["name"], "RSS" if src["type"] == "rss" else "网页", len(items), sample,
-            ("\nAI 说明：" + note) if note else ""), "#3f9b5c")
-        self.input.clear()
-        self.refresh()
+    """推荐理由：⭐ 重大新闻 / 💡 其他；前几天留下来的那条标「📌 昨天最重要」。"""
+    parts = []
+    if it.get("_label"):
+        parts.append("📌 " + it["_label"])
+    if it.get("reason"):
+        parts.append(("⭐ " if it.get("major") else "💡 ") + it["reason"])
+    return "　".join(parts)
 
 
 class Bubble(QWidget):
@@ -1746,11 +384,6 @@ class Bubble(QWidget):
         top.setContentsMargins(0, 0, 0, 0)
         top.addWidget(self.header)
         top.addStretch(1)
-        # 今天的 token 用量和花费（灰色小字，放在小叉左边）
-        self.usage_lbl = QLabel()
-        self.usage_lbl.setStyleSheet("color:#9ca3af;font-size:11px;")
-        self.usage_lbl.setToolTip("今天调用 DeepSeek 消耗的 token 和估算花费")
-        top.addWidget(self.usage_lbl)
         self.x_btn = QPushButton("✕")
         self.x_btn.setFixedSize(22, 22)
         self.x_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -1790,7 +423,6 @@ class Bubble(QWidget):
         """small=True：用小字显示多行内容（比如用量统计）。"""
         self.items, self.idx = [], 0
         self.header.setText(header)
-        self.usage_lbl.hide()
         if small:
             self.title.hide()
             self.summary.setText(text)
@@ -1806,19 +438,8 @@ class Bubble(QWidget):
         self.setCursor(Qt.CursorShape.ArrowCursor)
         self.pop(ms)
 
-    def update_usage(self):
-        try:
-            t = usage_summary()[0]
-            n = t["in"] + t["out"]
-            n_txt = "{:.1f}k".format(n / 1000) if n >= 1000 else str(n)
-            self.usage_lbl.setText("今日 {} tokens · ¥{:.3f}".format(n_txt, t["cost"]))
-            self.usage_lbl.show()
-        except Exception:
-            self.usage_lbl.hide()
-
     def render(self):
         it = self.items[self.idx]
-        self.update_usage()
         n = len(self.items)
         self.header.setText("📰 {}  {}/{}".format(self.header_text, self.idx + 1, n))
         self.title.setText(it["title"])
@@ -1894,7 +515,6 @@ class Bubble(QWidget):
 
     def mouseDoubleClickEvent(self, e):
         if e.button() == Qt.MouseButton.LeftButton and self.items:
-            record_pref(self.pet.cfg, self.items[self.idx], "open")
             webbrowser.open(self.items[self.idx]["link"])
 
     def contextMenuEvent(self, e):
@@ -1902,8 +522,7 @@ class Bubble(QWidget):
             return
         m = QMenu(self)
         ex = QAction("深入浅出", self)
-        ex.triggered.connect(lambda: (record_pref(self.pet.cfg, self.items[self.idx], "explain"),
-                                      self.pet.explain(dict(self.items[self.idx]))))
+        ex.triggered.connect(lambda: self.pet.explain(dict(self.items[self.idx])))
         m.addAction(ex)
         a = QAction("推送到飞书", self)
         a.triggered.connect(self.push_current_to_feishu)
@@ -1912,26 +531,14 @@ class Bubble(QWidget):
         af.triggered.connect(lambda: self.push_current_to_feishu(full=True))
         m.addAction(af)
         o = QAction("打开原文", self)
-        o.triggered.connect(lambda: (record_pref(self.pet.cfg, self.items[self.idx], "open"),
-                                     webbrowser.open(self.items[self.idx]["link"])))
+        o.triggered.connect(lambda: webbrowser.open(self.items[self.idx]["link"]))
         m.addAction(o)
-        if self.items[self.idx].get("topic"):
-            m.addSeparator()
-            d = QAction("不感兴趣（少推「{}」）".format(self.items[self.idx]["topic"]), self)
-            d.triggered.connect(self.dislike_current)
-            m.addAction(d)
         self.hide_timer.stop()
         m.exec(e.globalPos())
         self.hide_timer.start(15000)
 
-    def dislike_current(self):
-        record_pref(self.pet.cfg, self.items[self.idx], "dislike")
-        self.flash_header("👌 记住了，以后少推这类")
-
     def push_current_to_feishu(self, full=False):
         """把当前这条新闻手动推到飞书（不占每天的自动名额）。full=True：推深入浅出全文。"""
-        if self.items:
-            record_pref(self.pet.cfg, self.items[self.idx], "feishu")
         if not feishu_conf():
             self.flash_header("⚠️ 还没设置飞书推送（右键小人 → 设置飞书推送）")
             return
@@ -2018,23 +625,26 @@ class Pet(QWidget):
 
         self.phase = 0.0
         self.blink = 0
-        self.fetching = False
+        self.fetching = False       # 正在播「掏报纸」动画
+        self.loading = False        # 正在下载云端新闻
         self.manual = False
         self.last_fetch = 0.0
+        self.last_ok = time.time()  # 上次成功拿到新闻的时间
         self.quiet_until = 0.0
         self.queue = []
         self.flash_until = 0
         self.flash_color = QColor("#5aa9ff")
         self.last_msg = ""
-        self.feishu_pending = []
-        self.feishu_busy = False
-        self.history = only_recent(load_json(HISTORY_FILE, []), self.history_days())
+        self.news, self.updated = cached_news()
+        self.shown = load_json(SHOWN_FILE, None)
+        self.first_sync = self.shown is None        # 第一次用新版：第一次拿到的新闻都算看过，免得一下弹一大堆
+        self.shown = self.shown or []
         self.press_pos = None
         self.moved = False
 
         self.bubble = Bubble(self)
-        self.worker = Worker(cfg)
-        self.worker.done.connect(self.on_done)
+        self.fetcher = Fetcher(cfg)
+        self.fetcher.done.connect(self.on_fetched)
         self.explaining = None      # 正在讲解的新闻标题
         self.readers = []
         self.explainer = Explainer(cfg)
@@ -2066,107 +676,88 @@ class Pet(QWidget):
             return (a <= h < b) if a <= b else (h >= a or h < b)
         return False
 
-    def in_quiet_hours(self):
-        q = self.cfg.get("quiet_hours")
-        if q and len(q) == 2:
-            h = datetime.now().hour
-            a, b = q
-            return (a <= h < b) if a <= b else (h >= a or h < b)
-        return False
-
-    def flush_feishu(self):
-        """自动推送到飞书：每天最多 feishu_daily_limit 条（默认 1 条，推 DeepSeek 排第一的）。"""
-        if self.cfg.get("feishu_auto_push", "desktop") == "cloud":
-            self.feishu_pending = []   # 每日推送交给 GitHub 云端做了，桌面只留手动推送
-            return
-        if not self.feishu_pending or self.feishu_busy or not feishu_conf() or self.in_quiet_hours():
-            return
-        limit = int(self.cfg.get("feishu_daily_limit", 1))
-        left = limit - feishu_sent_today()
-        if left <= 0:
-            self.feishu_pending = []   # 今天的名额用完了，其余只在桌面看
-            return
-        pending, self.feishu_pending = self.feishu_pending, []
-        self.feishu_busy = True
-
-        def run():
-            # 按 DeepSeek 的排序，挑前几条「飞书里能打开」的推
-            items = []
-            for n in pending:
-                if len(items) >= left:
-                    break
-                ok, why = link_ok_for_feishu(self.cfg, n.get("link", ""))
-                if ok:
-                    items.append(n)
-                else:
-                    log("飞书跳过：{}（{}）".format(n.get("title", ""), why))
-            if items:
-                self.bus.busy.emit("自动推送今日新闻到飞书")
-                self.bus.step.emit("写深入浅出")
-                explains = explains_for_feishu(self.cfg, items, progress=self.bus.step.emit)
-                self.bus.step.emit("发送到飞书")
-                if send_feishu(items, title="🤖 今日 AI 新闻", explains=explains):
-                    add_feishu_sent(len(items))
-                    self.bus.done.emit(True, "已自动推送到飞书：" + items[0].get("title", ""))
-                else:
-                    self.feishu_pending = items + self.feishu_pending  # 失败了下次再试
-                    self.bus.done.emit(False, "自动推送飞书失败，稍后重试")
-            self.feishu_busy = False
-        threading.Thread(target=run, daemon=True).start()
-
     def think(self):
         cleanup(self.cfg)          # 每周一才会真正执行
-        self.history = only_recent(self.history, self.history_days())
-        self.queue = only_today(self.queue)
-        self.feishu_pending = only_today(self.feishu_pending)
-        self.flush_feishu()
         now = time.time()
-        idle = user_idle_seconds()
-        interval = float(self.cfg.get("check_every_minutes", 30)) * 60
-        need_idle = float(self.cfg.get("idle_minutes_before_fetch", 3)) * 60
-        # 到点了，并且你正好走开了（或者已经拖太久了），就去抓
-        if not self.fetching and now - self.last_fetch >= interval:
-            if idle >= need_idle or now - self.last_fetch >= interval * 2:
-                self.fetch_now(manual=False)
-        # 有攒着的新闻，且你回来了，就推给你
-        if self.queue and not self.bubble.isVisible() and idle < 60 and not self.is_quiet():
+        self.queue = [n for n in self.queue if now - n.get("added", now) < 24 * 3600]
+        interval = float(self.cfg.get("check_every_minutes", 10)) * 60
+        # 下载云端新闻不花钱，到点就悄悄看一眼
+        if not self.loading and now - self.last_fetch >= interval:
+            self.fetch_now(manual=False)
+        # 有攒着的新闻，且你在电脑前（刚动过鼠标键盘），就推给你
+        if self.queue and not self.bubble.isVisible() and user_idle_seconds() < 60 and not self.is_quiet():
             self.push_queue()
 
-    def fetch_now(self, manual=True):
-        if self.fetching:
-            return
-        self.fetching = True
-        self.manual = manual
-        self.flash_until = 0
-        self.fish_since = time.time()           # 动画：从黑洞里掏报纸
-        log("开始抓新闻")
-        self.worker.start()
+    FISH_MIN = 2.2      # 掏报纸动画至少播多久（秒），太短看起来像抽搐
 
-    def on_done(self, news, msg):
-        self.fetching = False
+    def start_fish(self):
+        if not self.fetching:
+            self.fetching = True
+            self.flash_until = 0
+            self.fish_since = time.time()           # 动画：从黑洞里掏报纸
+
+    def fetch_now(self, manual=True):
+        if self.loading:
+            return
+        self.loading = True
+        self.manual = manual
+        if manual:
+            self.start_fish()                       # 手动：马上开始掏；自动：拿到新新闻才演
+        self.fetcher.start()
+
+    def on_fetched(self, news, updated, err):
+        self.loading = False
         self.last_fetch = time.time()
-        # 动画：把报纸摔飞
-        self.fish_end = time.time()
-        if news:
-            self.queue.extend(news)
-            self.feishu_pending.extend(news)
-            self.flush_feishu()
+        new = []
+        if news is not None:
+            self.last_ok = time.time()
+            self.news, self.updated = news, updated
+            if self.first_sync:
+                self.first_sync = False
+                self.mark_shown(news)
+            shown = set(self.shown)
+            new = [n for n in news if n["link"] not in shown
+                   and time.time() - n.get("added", 0) < 24 * 3600]
+            new.sort(key=lambda n: n.get("added", 0), reverse=True)
+            self.last_msg = "" if new or self.manual else self.last_msg
+            if new:
+                self.start_fish()
+                log("云端有 {} 条新新闻".format(len(new)))
+        else:
+            self.last_msg = "拿不到云端新闻：" + err
+        if self.fetching:
+            wait = self.FISH_MIN - (time.time() - self.fish_since)
+            QTimer.singleShot(int(max(0.0, wait) * 1000), lambda: self.finish_fetch(new, err))
+        else:
+            self.finish_fetch(new, err)
+
+    def finish_fetch(self, new, err):
+        if self.fetching:
+            self.fetching = False
+            self.fish_end = time.time()             # 动画：把报纸摔飞
+        # 出问题亮紫灯：手动点的马上提示；自动的连续 2 小时都拿不到才提示（偶尔断网不打扰你）
+        if err and (self.manual or time.time() - self.last_ok > 2 * 3600):
+            self.flash_color = QColor("#a78bfa")
+            self.flash_until = time.time() + 8
+        if new:
+            links = {n["link"] for n in self.queue}
+            self.queue = [n for n in new if n["link"] not in links] + self.queue
             if user_idle_seconds() < 60 and not self.is_quiet():
                 self.push_queue()
-        elif msg:
-            # 不弹卡片：出问题亮紫灯；没有新新闻就直接回到绿灯
-            bad = ("出错" in msg) or ("没抓到" in msg)
-            if bad:
-                self.flash_color = QColor("#a78bfa")
-                self.flash_until = time.time() + 8
-            self.last_msg = msg
+        elif self.manual and not err:
+            self.last_msg = "暂时没有新新闻"
         self.manual = False
         self.update_tip()
 
+    def mark_shown(self, items):
+        shown = set(self.shown)
+        self.shown += [n["link"] for n in items if n["link"] not in shown]
+        self.shown = self.shown[-1000:]
+        save_json(SHOWN_FILE, self.shown)
+
     def push_queue(self):
         items, self.queue = self.queue, []
-        self.history = only_recent(items + self.history, self.history_days())[:150]
-        save_json(HISTORY_FILE, self.history)
+        self.mark_shown(items)
         self.bubble.show_items(items, "新的 AI 新闻")
         self.update_tip()
 
@@ -2174,11 +765,13 @@ class Pet(QWidget):
         if self.queue:
             self.setToolTip("有 {} 条新闻，点我看".format(len(self.queue)))
         else:
-            tip = "点我看今天的新闻，右键有更多选项"
+            tip = "点我看最近的新闻，右键有更多选项"
+            if self.updated:
+                tip = "云端上次更新：{}\n{}".format(datetime.fromtimestamp(self.updated).strftime("%m-%d %H:%M"), tip)
             if getattr(self, "explaining", None):
                 tip = "正在深入浅出：{}\n当前：{}\n{}".format(self.explaining, getattr(self, "explain_step", ""), tip)
             if self.last_msg:
-                tip = "上次抓取：{}\n{}".format(self.last_msg, tip)
+                tip = "{}\n{}".format(self.last_msg, tip)
             self.setToolTip(tip)
 
     # ---------- 交互 ----------
@@ -2207,28 +800,23 @@ class Pet(QWidget):
             self.bubble.hide()
         elif self.queue:
             self.push_queue()
-        elif on_day(self.history, 0):
-            self.bubble.show_items(on_day(self.history, 0)[:30], "今天的新闻")
         else:
-            self.bubble.show_message("今天还没有新闻～右键选「立刻抓一次」，或者「看新闻」翻翻前几天的")
+            self.show_recent()
 
-    def history_days(self):
-        return max(1, min(int(self.cfg.get("history_days", 3)), 7))
-
-    def show_day(self, days_ago):
-        items = on_day(self.history, days_ago)
-        name = ["今天", "昨天", "前天"][days_ago] if days_ago < 3 else "{}天前".format(days_ago)
+    def show_recent(self):
+        items = pick_display(self.news, max(1, min(int(self.cfg.get("history_days", 3)), 3)))
         if items:
-            self.bubble.show_items(items[:30], "{}的新闻（{}）".format(name, day_str(days_ago)[5:]))
+            self.mark_shown(items)
+            self.bubble.show_items(items[:30], "最近的新闻")
         else:
-            self.bubble.show_message("{}没有推过新闻".format(name))
+            self.bubble.show_message("还没拿到新闻～可能云端还没跑过，或者网络有问题。鼠标停在我身上能看到原因。")
 
     def contextMenuEvent(self, e):
         m = QMenu(self)
-        a1 = QAction("立刻抓一次新闻", self)
+        a1 = QAction("立刻看看有没有新新闻", self)
         a1.triggered.connect(lambda: self.fetch_now(manual=True))
-        a2 = QAction("看今天的新闻（{} 条）".format(len(on_day(self.history, 0))), self)
-        a2.triggered.connect(lambda: self.show_day(0))
+        a2 = QAction("看最近的新闻", self)
+        a2.triggered.connect(self.show_recent)
         if time.time() < self.quiet_until:
             a3 = QAction("取消免打扰", self)
             a3.triggered.connect(self.cancel_quiet)
@@ -2245,86 +833,27 @@ class Pet(QWidget):
         at.triggered.connect(self.test_feishu)
         ae = QAction("打开「深入浅出」文件夹", self)
         ae.triggered.connect(lambda: (EXPLAIN_DIR.mkdir(exist_ok=True), subprocess.Popen(["open", str(EXPLAIN_DIR)])))
-        asrc = QAction("管理信息源（{} 个）".format(len(self.cfg.get("sources", []))), self)
-        asrc.triggered.connect(self.manage_sources)
         a5 = QAction("打开配置文件夹", self)
         a5.triggered.connect(lambda: subprocess.Popen(["open", str(APP_DIR)]))
         ar = QAction("重启火柴人", self)
         ar.triggered.connect(self.restart)
         a6 = QAction("退出", self)
         a6.triggered.connect(QApplication.quit)
-        for a in (a1, a2, a3, au, asrc, a4, af, at, ae, a5):
+        for a in (a1, a2, a3, au, a4, af, at, ae, a5):
             m.addAction(a)
-        older = QMenu("看前几天的新闻", m)
-        for d in range(1, self.history_days()):
-            name = ["今天", "昨天", "前天"][d] if d < 3 else "{}天前".format(d)
-            act = QAction("{}（{}，{} 条）".format(name, day_str(d)[5:], len(on_day(self.history, d))), self)
-            act.triggered.connect(lambda _=False, dd=d: self.show_day(dd))
-            older.addAction(act)
-        m.insertMenu(a3, older)
         m.addSeparator()
         # 呼吸灯说明（子菜单，鼠标移上去就能看到）
-        pm = m.addMenu("我的偏好")
-        pv = QAction("查看学到的偏好", self)
-        pv.triggered.connect(self.show_prefs)
-        pm.addAction(pv)
-        paused = load_prefs().get("paused")
-        pp = QAction("恢复学习" if paused else "暂停学习", self)
-        pp.triggered.connect(self.toggle_learning)
-        pm.addAction(pp)
-        pc = QAction("清空偏好，重新开始", self)
-        pc.triggered.connect(self.clear_prefs)
-        pm.addAction(pc)
         lights = m.addMenu("呼吸灯")
         for color, text in (("#4cd17a", "绿灯：待命"),
-                            ("#ffbe28", "黄灯闪烁：正在抓新闻 / 写深入浅出 / 推送飞书"),
+                            ("#ffbe28", "黄灯闪烁：正在拿新闻 / 写深入浅出 / 推送飞书"),
                             ("#4cd17a", "绿灯呼吸：推送飞书成功"),
-                            ("#a78bfa", "紫灯呼吸：抓的时候出了问题（鼠标停在小人上看原因）"),
+                            ("#a78bfa", "紫灯呼吸：出了问题（鼠标停在小人上看原因）"),
                             ("#ff5a5f", "红灯 + 数字：有新闻没看")):
             lights.addAction(QAction(dot_icon(color), text, self))
         m.addSeparator()
         m.addAction(ar)
         m.addAction(a6)
         m.exec(e.globalPos())
-
-    def manage_sources(self):
-        w = getattr(self, "sources_win", None)
-        if w is None or not w.isVisible():
-            self.sources_win = w = SourcesWindow(self)
-        else:
-            w.refresh()
-        w.show()
-        w.raise_()
-        w.activateWindow()
-
-    def show_prefs(self):
-        prefs = load_prefs()
-        sc = topic_scores(self.cfg)
-        lines = []
-        if prefs.get("paused") or not self.cfg.get("learning", True):
-            lines.append("⏸ 学习已暂停，推荐只按 config 里的 interests 来")
-        if not sc:
-            lines.append("还没学到什么。双击打开、深入浅出、推到飞书会算「喜欢」，右键「不感兴趣」算「不喜欢」。")
-        else:
-            for t, v in sorted(sc.items(), key=lambda x: -x[1]):
-                bar = "▮" * min(int(abs(v) + 0.5), 8) or "·"
-                lines.append("{} {}　{}".format("👍" if v > 0 else "👎", t, bar))
-            if sum(abs(v) for v in sc.values()) < 4:
-                lines.append("（行为还太少，暂时不影响推荐）")
-        lines.append("保险：重大新闻照推 · 每轮留 {} 个圈外推荐 · 偏好 {} 天减半".format(
-            self.cfg.get("explore_slots", 1), self.cfg.get("pref_half_life_days", 14)))
-        self.bubble.show_message("\n".join(lines), header="🧭 学到的偏好", small=True, ms=20000)
-
-    def toggle_learning(self):
-        prefs = load_prefs()
-        prefs["paused"] = not prefs.get("paused")
-        save_json(PREFS_FILE, prefs)
-        self.bubble.show_message("已暂停学习，推荐只按你写的 interests 来" if prefs["paused"]
-                                 else "已恢复学习", header="🧭 我的偏好")
-
-    def clear_prefs(self):
-        save_json(PREFS_FILE, {"events": [], "paused": load_prefs().get("paused", False)})
-        self.bubble.show_message("偏好已清空，从头开始学", header="🧭 我的偏好")
 
     def explain(self, item):
         if self.explaining:
