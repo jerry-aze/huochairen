@@ -19,28 +19,30 @@ import webbrowser
 from datetime import datetime
 
 import requests
-from PyQt6.QtCore import QObject, QPointF, QRectF, Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import QObject, QPoint, QPointF, QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QAction, QColor, QFont, QGuiApplication, QPainter, QPainterPath, QPen, QPolygonF
 from PyQt6.QtWidgets import (
     QApplication, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
     QMenu, QPushButton, QTextBrowser, QVBoxLayout, QWidget,
 )
 
+import core
 from core import (
     APP_DIR, DATA_DIR, EXPLAIN_DIR, FEISHU_FILE, UA, cleanup, day_str, explain_cache_path, explain_news,
     explains_for_feishu, feishu_conf, fetch_balance, get_api_key, link_ok_for_feishu, load_config,
     load_json, log, migrate_old_explains, save_api_key, save_json, send_feishu, send_feishu_full,
-    today_str, usage_summary, user_idle_seconds,
+    today_str, track, usage_summary, user_idle_seconds,
 )
 
 NEWS_CACHE = DATA_DIR / "news_cache.json"   # 上次从云端下载的新闻（断网时先用它）
 SHOWN_FILE = DATA_DIR / "shown.json"        # 已经弹给你看过的新闻链接
+REPORT_SEEN = DATA_DIR / "report_seen.txt"  # 看过的最近一份周报
 FORMAT_VERSION = 1                          # 能读懂的 news.json 格式版本
 
 
 # ------------------------------------------------------------------ 从云端拿新闻
 def download_news(cfg):
-    """下载云端写好的 news.json。成功返回 (新闻列表, 云端更新时间)，失败抛异常。"""
+    """下载云端写好的 news.json。成功返回 (新闻列表, 云端更新时间, 云端的账)，失败抛异常。"""
     url = cfg.get("news_url", "")
     if not url:
         raise RuntimeError("config.json 里没有 news_url")
@@ -53,12 +55,20 @@ def download_news(cfg):
         raise RuntimeError("云端的新闻格式更新了，桌面火柴人也需要更新")
     news = [n for n in data.get("news", []) if n.get("link") and n.get("title")]
     save_json(NEWS_CACHE, data)
-    return news, data.get("updated", 0)
+    return news, data.get("updated", 0), data.get("usage") or {}, data.get("report")
 
 
 def cached_news():
     data = load_json(NEWS_CACHE, {})
-    return (data.get("news", []) if isinstance(data, dict) else []), (data.get("updated", 0) if isinstance(data, dict) else 0)
+    if not isinstance(data, dict):
+        return [], 0, {}, None
+    return data.get("news", []), data.get("updated", 0), data.get("usage") or {}, data.get("report")
+
+
+def cloud_today(usage):
+    """云端今天花了多少（云端的「今天」和桌面一样按洛杉矶时间算）。"""
+    t = usage.get("today") or {}
+    return float(t.get("cost", 0)) if usage.get("date") == today_str() else 0.0
 
 
 def pick_display(news, days=3):
@@ -75,8 +85,25 @@ def pick_display(news, days=3):
     return out
 
 
+def friendly(err):
+    """把出错信息翻译成一句大白话，告诉你能做什么。"""
+    e = err or ""
+    low = e.lower()
+    if "每日上限" in e:
+        return e
+    if "api key" in low and "还没设置" in e:
+        return "还没设置 DeepSeek API Key：右键小人 →「设置 DeepSeek API Key」"
+    if "401" in e or "authentication" in low or "invalid api key" in low:
+        return "DeepSeek 的 Key 好像失效了：右键小人 →「设置 DeepSeek API Key」重新填一下"
+    if "402" in e or "insufficient" in low or "balance" in low:
+        return "DeepSeek 余额不够了，去 platform.deepseek.com 充值后再试"
+    if "timed out" in low or "timeout" in low or "connection" in low:
+        return "网络有点慢，没弄完。过一会儿再试一次就好"
+    return "没弄成，过一会儿再试一次；一直不行就截图给 Claude（{}）".format(e[:60])
+
+
 class Fetcher(QObject):
-    done = pyqtSignal(object, float, str)   # 新闻列表（失败为 None）, 云端更新时间, 错误信息
+    done = pyqtSignal(object, float, object, object, str)   # 新闻列表（失败为 None）, 云端更新时间, 云端的账, 周报, 错误信息
 
     def __init__(self, cfg):
         super().__init__()
@@ -87,11 +114,11 @@ class Fetcher(QObject):
 
     def _run(self):
         try:
-            news, updated = download_news(self.cfg)
-            self.done.emit(news, float(updated or 0), "")
+            news, updated, usage, report = download_news(self.cfg)
+            self.done.emit(news, float(updated or 0), usage, report, "")
         except Exception as ex:
             log("下载云端新闻失败：{}".format(ex))
-            self.done.emit(None, 0.0, str(ex))
+            self.done.emit(None, 0.0, {}, None, str(ex))
 
 
 # ------------------------------------------------------------------ 深入浅出（后台写，写完开阅读窗口）
@@ -111,10 +138,12 @@ class Explainer(QObject):
             key = get_api_key()
             if not key:
                 raise RuntimeError("还没设置 DeepSeek API Key")
-            text, cost = explain_news(self.cfg, item, key, progress=self.progress.emit)
+            with track("深入浅出", item["title"]) as t:
+                text, cost = explain_news(self.cfg, item, key, progress=self.progress.emit)
             if not text:
                 raise RuntimeError("DeepSeek 没有返回内容")
-            log("深入浅出完成：{}（约 ¥{:.4f}）".format(item["title"], cost))
+            item["_usage"] = ("这篇" + t.text()) if t.calls else "以前讲过的，直接打开，没花钱"
+            log("深入浅出完成：{}（{}）".format(item["title"], item["_usage"]))
             self.done.emit(item, text, "")
         except Exception as ex:
             log("深入浅出失败：{}".format(ex))
@@ -276,8 +305,10 @@ class ReaderWindow(QWidget):
                           "QPushButton:hover{{background:#e6d9bb;}}".format(BOOK["rule"], BOOK["rule"], BOOK["muted"]))
         bl = QHBoxLayout(bar)
         bl.setContentsMargins(22, 10, 16, 10)
-        src = QLabel("📖 深入浅出 · {}　<a href='{}' style='color:{};text-decoration:none;'>打开原文 →</a>"
-                     .format(item["source"], item["link"], BOOK["link"]))
+        src = QLabel("📖 深入浅出 · {}　<a href='{}' style='color:{};text-decoration:none;'>打开原文 →</a>{}"
+                     .format(item["source"], item["link"], BOOK["link"],
+                             "<br><span style='font-size:11px;'>🪙 {}</span>".format(item["_usage"])
+                             if item.get("_usage") else ""))
         src.setOpenExternalLinks(True)
         src.setStyleSheet("color:{};font-size:12px;".format(BOOK["muted"]))
         bl.addWidget(src, 1)
@@ -312,11 +343,98 @@ class ReaderWindow(QWidget):
         QTimer.singleShot(0, lambda: sb.setValue(int(ratio * sb.maximum())))
 
 
+class UsageWindow(QWidget):
+    """右键「用量明细」：今天云端、桌面各花了多少，最近每件事用了多少 token、多少钱。"""
+    balance_ready = pyqtSignal(str)
+
+    def __init__(self, pet):
+        super().__init__(None, Qt.WindowType.Window)
+        self.pet = pet
+        self.setWindowTitle("火柴人 · 用量明细")
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self.resize(560, 560)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        self.view = QTextBrowser()
+        self.view.setOpenExternalLinks(True)
+        self.view.setFrameShape(QFrame.Shape.NoFrame)
+        self.view.document().setDocumentMargin(22)
+        self.view.setStyleSheet("QTextBrowser{background:#fbfaf7;border:none;}")
+        lay.addWidget(self.view)
+        self.balance = "查询中…"
+        self.balance_ready.connect(self.on_balance)
+        self.render()
+        key = get_api_key()
+        if key:
+            threading.Thread(target=lambda: self.balance_ready.emit(
+                fetch_balance(key, pet.cfg["base_url"]) or "查询失败"), daemon=True).start()
+        else:
+            self.balance = "还没设置 API Key"
+            self.render()
+        scr = QGuiApplication.primaryScreen().availableGeometry()
+        self.move(scr.center().x() - self.width() // 2, scr.top() + 80)
+
+    def on_balance(self, text):
+        self.balance = text
+        try:
+            self.render()
+        except RuntimeError:
+            pass
+
+    def render(self):
+        import html as _h
+        cfg, cu = self.pet.cfg, self.pet.cloud_usage or {}
+        local_today, local_month, _ = usage_summary()
+        cloud_t = cloud_today(cu)
+        cloud_m = float((cu.get("month") or {}).get("cost", 0)) if (cu.get("date") or "")[:7] == today_str()[:7] else 0.0
+        desk_t, desk_m = local_today["cost"], local_month["cost"]
+        cap = core.budget_cap(cfg)
+        total = cloud_t + desk_t
+        pct = min(100, int(total / cap * 100)) if cap > 0 else 0
+        bar_c = "#3f9b5c" if pct < 80 else ("#d97706" if pct < 100 else "#e5484d")
+        h = ["<div style='color:#1f2430;font-size:13px;'>"]
+        h.append("<p style='font-size:12px;color:#6b7280;margin:0;'>今天合计</p>"
+                 "<p style='font-size:26px;font-weight:700;margin:2px 0 6px 0;'>¥{:.3f}"
+                 "<span style='font-size:13px;color:#6b7280;font-weight:400;'>　/ 每日上限 ¥{:.2f}</span></p>".format(total, cap))
+        h.append("<table width='100%' cellspacing='0' cellpadding='0' style='margin:0 0 6px 0;'><tr>"
+                 "<td width='{}%' style='background:{};height:6px;'></td><td style='background:#ebe8e1;'></td></tr></table>"
+                 .format(max(pct, 1), bar_c))
+        h.append("<p style='color:#6b7280;margin:0 0 14px 0;'>☁️ 云端 ¥{:.3f}（挑新闻、每日推送）　·　🖥 桌面 ¥{:.3f}（深入浅出、手动推飞书）</p>"
+                 .format(cloud_t, desk_t))
+        items = list((cu.get("ledger") or [])) + core.ledger_recent(50)
+        items.sort(key=lambda x: x.get("t", 0), reverse=True)
+        h.append("<p style='font-weight:700;margin:6px 0 6px 0;'>最近做的事</p>")
+        if not items:
+            h.append("<p style='color:#9ca3af;'>还没有记录。以后每件花钱的事都会记在这里。</p>")
+        else:
+            h.append("<table width='100%' cellspacing='0' cellpadding='5' style='border-collapse:collapse;'>")
+            for k, x in enumerate(items[:20]):
+                when = datetime.fromtimestamp(x.get("t", 0))
+                when_s = when.strftime("%H:%M") if when.strftime("%Y-%m-%d") == today_str() else when.strftime("%m-%d %H:%M")
+                what = _h.escape(x.get("what", ""))
+                title = _h.escape(x.get("title", ""))
+                extra = "　查了 {} 次资料".format(x["tools"]) if x.get("tools") else ""
+                bg = "#ffffff" if k % 2 == 0 else "#f6f4ef"
+                h.append("<tr style='background:{bg};'><td style='color:#9ca3af;white-space:nowrap;'>{w}</td>"
+                         "<td style='white-space:nowrap;'>{icon} <b>{what}</b></td>"
+                         "<td style='color:#4b5563;'>{title}<span style='color:#9ca3af;'>{extra}</span></td>"
+                         "<td align='right' style='white-space:nowrap;'>{tok} token</td>"
+                         "<td align='right' style='white-space:nowrap;font-weight:700;'>¥{c:.3f}</td></tr>".format(
+                             bg=bg, w=when_s, icon="☁️" if x.get("where") == "云端" else "🖥", what=what, title=title,
+                             extra=extra, tok=core.fmt_tokens(int(x.get("tokens", 0))), c=float(x.get("cost", 0))))
+            h.append("</table>")
+        h.append("<p style='color:#6b7280;margin:16px 0 0 0;'>本月：¥{:.2f}（云端 ¥{:.2f} · 桌面 ¥{:.2f}）　·　DeepSeek 余额：{}</p>"
+                 .format(cloud_m + desk_m, cloud_m, desk_m, _h.escape(self.balance)))
+        h.append("<p style='color:#9ca3af;font-size:11px;margin:6px 0 0 0;'>按 deepseek-flash 价格估算，北京时间工作日高峰时段按 2 倍算。"
+                 "每日上限在 config.json 的 daily_budget_yuan 里改。</p></div>")
+        self.view.setHtml("".join(h))
+
+
 class StatusBus(QObject):
     """后台线程通知小人改状态用（Qt 界面只能在主线程改）。"""
     busy = pyqtSignal(str)          # 开始忙：小人去黑板写、亮黄灯
     step = pyqtSignal(str)          # 进度（鼠标停在小人上能看到）
-    done = pyqtSignal(bool, str)    # 结束：成功亮蓝灯 / 失败亮紫灯
+    done = pyqtSignal(bool, str)    # 结束：成功亮绿灯呼吸；失败用一句话告诉你
 
 
 # ------------------------------------------------------------------ 气泡卡片
@@ -563,13 +681,16 @@ class Bubble(QWidget):
                 return
             self.push_step = "write"
             bus.step.emit("写深入浅出全文" if full else "写深入浅出精简版")
-            explains = explains_for_feishu(self.pet.cfg, [item], progress=bus.step.emit, full=full)
+            with track("推送全文到飞书" if full else "推送到飞书", item.get("title", "")) as t:
+                explains = explains_for_feishu(self.pet.cfg, [item], progress=bus.step.emit, full=full)
+            self.push_usage = ("{} token · ¥{:.3f}".format(core.fmt_tokens(t.tokens), t.cost) if t.calls
+                               else "讲解以前写过，没花钱")
             self.push_step = "send"
             bus.step.emit("发送到飞书")
             if full:
                 ex = explains.get(item["link"])
                 if not ex:
-                    self.push_why = "全文没写出来（看看运行日志）"
+                    self.push_why = "深入浅出全文没写出来，过一会儿再试一次"
                     self.push_result = False
                     bus.done.emit(False, "深入浅出全文没写出来")
                     return
@@ -589,15 +710,16 @@ class Bubble(QWidget):
                 QTimer.singleShot(250, check)
                 return
             if self.push_result:
-                self.flash_header("✅ 全文已推送到飞书" if full else "✅ 已推送到飞书")
+                self.flash_header(("✅ 全文已推送到飞书" if full else "✅ 已推送到飞书")
+                                  + " · " + getattr(self, "push_usage", ""), hold=6000)
             elif self.push_why:
-                self.flash_header("🚫 没推：" + self.push_why)
+                self.pet.tell("没推到飞书：{}。换一条推，或者过会儿再试".format(self.push_why))
             else:
-                self.flash_header("❌ 推送失败，看看运行日志")
+                self.pet.tell("没推到飞书：飞书那边没接收。过一会儿再试；一直不行就截图给 Claude")
         QTimer.singleShot(250, check)
 
-    def flash_header(self, text, keep=False):
-        """在卡片左上角临时显示一句提示，3 秒后恢复。"""
+    def flash_header(self, text, keep=False, hold=3000):
+        """在卡片左上角临时显示一句提示，过几秒后恢复。"""
         self.header.setText(text)
         if not keep and self.items:
             idx_items = (self.idx, len(self.items))
@@ -605,7 +727,7 @@ class Bubble(QWidget):
             def back():
                 if self.items and (self.idx, len(self.items)) == idx_items:
                     self.header.setText("📰 {}  {}/{}".format(self.header_text, self.idx + 1, len(self.items)))
-            QTimer.singleShot(3000, back)
+            QTimer.singleShot(hold, back)
 
 
 # ------------------------------------------------------------------ 桌宠本体
@@ -627,15 +749,15 @@ class Pet(QWidget):
         self.blink = 0
         self.fetching = False       # 正在播「掏报纸」动画
         self.loading = False        # 正在下载云端新闻
-        self.manual = False
         self.last_fetch = 0.0
         self.last_ok = time.time()  # 上次成功拿到新闻的时间
-        self.quiet_until = 0.0
         self.queue = []
         self.flash_until = 0
         self.flash_color = QColor("#5aa9ff")
         self.last_msg = ""
-        self.news, self.updated = cached_news()
+        self.news, self.updated, self.cloud_usage, self.report = cached_news()
+        core.EXTRA_SPENT_TODAY = lambda: cloud_today(self.cloud_usage)   # 每日上限管云端 + 桌面合计
+        self.budget_warned = ""
         self.shown = load_json(SHOWN_FILE, None)
         self.first_sync = self.shown is None        # 第一次用新版：第一次拿到的新闻都算看过，免得一下弹一大堆
         self.shown = self.shown or []
@@ -662,20 +784,10 @@ class Pet(QWidget):
         self.brain = QTimer(self)
         self.brain.timeout.connect(self.think)
         self.brain.start(30 * 1000)
-        QTimer.singleShot(2500, lambda: self.fetch_now(manual=False))
+        QTimer.singleShot(2500, self.fetch_now)
         self.update_tip()
 
     # ---------- 决策 ----------
-    def is_quiet(self):
-        if time.time() < self.quiet_until:
-            return True
-        q = self.cfg.get("quiet_hours")
-        if q and len(q) == 2:
-            h = datetime.now().hour
-            a, b = q
-            return (a <= h < b) if a <= b else (h >= a or h < b)
-        return False
-
     def think(self):
         cleanup(self.cfg)          # 每周一才会真正执行
         now = time.time()
@@ -683,10 +795,51 @@ class Pet(QWidget):
         interval = float(self.cfg.get("check_every_minutes", 10)) * 60
         # 下载云端新闻不花钱，到点就悄悄看一眼
         if not self.loading and now - self.last_fetch >= interval:
-            self.fetch_now(manual=False)
+            self.fetch_now()
         # 有攒着的新闻，且你在电脑前（刚动过鼠标键盘），就推给你
-        if self.queue and not self.bubble.isVisible() and user_idle_seconds() < 60 and not self.is_quiet():
+        if self.queue and not self.bubble.isVisible() and user_idle_seconds() < 60:
             self.push_queue()
+        self.check_budget()
+        # 云端两天都没更新：这是大问题，每天提醒一次（不用你修，截图给 Claude）
+        if (self.updated and now - self.updated > 48 * 3600 and getattr(self, "stale_warned", "") != today_str()
+                and not self.bubble.isVisible() and user_idle_seconds() < 60):
+            self.stale_warned = today_str()
+            self.tell("云端已经 {} 天没更新新闻了（上次：{}）。不用你修，把这张卡片截图发给 Claude 就行。".format(
+                int((now - self.updated) // 86400), datetime.fromtimestamp(self.updated).strftime("%m-%d %H:%M")))
+        # 有新的信息源周报，等你在电脑前、没有别的卡片时弹一次
+        r = self.report
+        if (r and r.get("id") and not self.queue and not self.bubble.isVisible() and user_idle_seconds() < 60
+                and self.report_seen() != r["id"]):
+            self.show_report()
+
+    def report_seen(self):
+        try:
+            return REPORT_SEEN.read_text(encoding="utf-8").strip()
+        except Exception:
+            return ""
+
+    def show_report(self):
+        r = self.report
+        if not r:
+            self.bubble.show_message("还没有周报。每周一早上云端会体检信息源、找新源，然后在这里和飞书各给你一份周报。")
+            return
+        cost, top = core.week_cost_local()
+        lines = core.report_lines(r, desk_cost=cost, desk_top=top)
+        self.bubble.show_message("\n".join(lines), header="🧬 信息源周报 · {}".format(r.get("period", "")),
+                                 small=True, ms=45000)
+        try:
+            REPORT_SEEN.write_text(r.get("id", ""), encoding="utf-8")
+        except Exception:
+            pass
+
+    def check_budget(self):
+        """今天花到上限的 80% 时提醒一次（云端 + 桌面合计）。"""
+        cap = core.budget_cap(self.cfg)
+        spent = core.spent_today()
+        if cap > 0 and spent >= cap * 0.8 and self.budget_warned != today_str() and not self.bubble.isVisible():
+            self.budget_warned = today_str()
+            self.bubble.show_message("今天已经花了 ¥{:.2f}，每日上限是 ¥{:.2f}。到了上限，深入浅出和推飞书就停到明天。"
+                                     "右键「用量明细」能看钱花在哪了。".format(spent, cap), header="🪙 提醒", ms=15000)
 
     FISH_MIN = 2.2      # 掏报纸动画至少播多久（秒），太短看起来像抽搐
 
@@ -696,22 +849,20 @@ class Pet(QWidget):
             self.flash_until = 0
             self.fish_since = time.time()           # 动画：从黑洞里掏报纸
 
-    def fetch_now(self, manual=True):
+    def fetch_now(self):
         if self.loading:
             return
-        self.loading = True
-        self.manual = manual
-        if manual:
-            self.start_fish()                       # 手动：马上开始掏；自动：拿到新新闻才演
+        self.loading = True                         # 悄悄下载；拿到新新闻才演「掏报纸」
         self.fetcher.start()
 
-    def on_fetched(self, news, updated, err):
+    def on_fetched(self, news, updated, usage, report, err):
         self.loading = False
         self.last_fetch = time.time()
         new = []
         if news is not None:
             self.last_ok = time.time()
-            self.news, self.updated = news, updated
+            self.news, self.updated, self.cloud_usage = news, updated, usage
+            self.report = report or self.report
             if self.first_sync:
                 self.first_sync = False
                 self.mark_shown(news)
@@ -719,7 +870,7 @@ class Pet(QWidget):
             new = [n for n in news if n["link"] not in shown
                    and time.time() - n.get("added", 0) < 24 * 3600]
             new.sort(key=lambda n: n.get("added", 0), reverse=True)
-            self.last_msg = "" if new or self.manual else self.last_msg
+            self.last_msg = ""
             if new:
                 self.start_fish()
                 log("云端有 {} 条新新闻".format(len(new)))
@@ -735,18 +886,11 @@ class Pet(QWidget):
         if self.fetching:
             self.fetching = False
             self.fish_end = time.time()             # 动画：把报纸摔飞
-        # 出问题亮紫灯：手动点的马上提示；自动的连续 2 小时都拿不到才提示（偶尔断网不打扰你）
-        if err and (self.manual or time.time() - self.last_ok > 2 * 3600):
-            self.flash_color = QColor("#a78bfa")
-            self.flash_until = time.time() + 8
         if new:
             links = {n["link"] for n in self.queue}
             self.queue = [n for n in new if n["link"] not in links] + self.queue
-            if user_idle_seconds() < 60 and not self.is_quiet():
+            if user_idle_seconds() < 60:
                 self.push_queue()
-        elif self.manual and not err:
-            self.last_msg = "暂时没有新新闻"
-        self.manual = False
         self.update_tip()
 
     def mark_shown(self, items):
@@ -813,24 +957,14 @@ class Pet(QWidget):
 
     def contextMenuEvent(self, e):
         m = QMenu(self)
-        a1 = QAction("立刻看看有没有新新闻", self)
-        a1.triggered.connect(lambda: self.fetch_now(manual=True))
-        a2 = QAction("看最近的新闻", self)
-        a2.triggered.connect(self.show_recent)
-        if time.time() < self.quiet_until:
-            a3 = QAction("取消免打扰", self)
-            a3.triggered.connect(self.cancel_quiet)
-        else:
-            a3 = QAction("免打扰 1 小时", self)
-            a3.triggered.connect(self.quiet_hour)
-        au = QAction("Token 用量和花费", self)
+        arp = QAction("信息源周报", self)
+        arp.triggered.connect(self.show_report)
+        au = QAction("用量明细", self)
         au.triggered.connect(self.show_usage)
         a4 = QAction("设置 DeepSeek API Key", self)
         a4.triggered.connect(self.ask_key)
         af = QAction("设置飞书推送", self)
         af.triggered.connect(self.ask_feishu)
-        at = QAction("给飞书发条测试消息", self)
-        at.triggered.connect(self.test_feishu)
         ae = QAction("打开「深入浅出」文件夹", self)
         ae.triggered.connect(lambda: (EXPLAIN_DIR.mkdir(exist_ok=True), subprocess.Popen(["open", str(EXPLAIN_DIR)])))
         a5 = QAction("打开配置文件夹", self)
@@ -839,21 +973,24 @@ class Pet(QWidget):
         ar.triggered.connect(self.restart)
         a6 = QAction("退出", self)
         a6.triggered.connect(QApplication.quit)
-        for a in (a1, a2, a3, au, a4, af, at, ae, a5):
+        for a in (au, arp, a4, af, ae, a5):
             m.addAction(a)
-        m.addSeparator()
-        # 呼吸灯说明（子菜单，鼠标移上去就能看到）
-        lights = m.addMenu("呼吸灯")
-        for color, text in (("#4cd17a", "绿灯：待命"),
-                            ("#ffbe28", "黄灯闪烁：正在拿新闻 / 写深入浅出 / 推送飞书"),
-                            ("#4cd17a", "绿灯呼吸：推送飞书成功"),
-                            ("#a78bfa", "紫灯呼吸：出了问题（鼠标停在小人上看原因）"),
-                            ("#ff5a5f", "红灯 + 数字：有新闻没看")):
-            lights.addAction(QAction(dot_icon(color), text, self))
         m.addSeparator()
         m.addAction(ar)
         m.addAction(a6)
-        m.exec(e.globalPos())
+        m.exec(self.menu_pos(m))
+
+    def menu_pos(self, m):
+        """右键菜单固定在小人头顶上方（上面放不下就放到脚底下），左右和小人居中对齐，不挡住他。"""
+        scr = (self.screen() or QGuiApplication.primaryScreen()).availableGeometry()
+        size = m.sizeHint()
+        g = self.frameGeometry()
+        x = g.center().x() - size.width() // 2
+        x = max(scr.left(), min(x, scr.right() - size.width()))
+        y = g.top() - size.height() - 2                 # 头顶上方
+        if y < scr.top():
+            y = g.bottom() + 2                          # 上面放不下：脚底下
+        return QPoint(x, y)
 
     def explain(self, item):
         if self.explaining:
@@ -874,10 +1011,15 @@ class Pet(QWidget):
     def on_busy_done(self, ok, msg):
         self.explaining = None
         self.explain_step = ""
-        self.flash_color = QColor("#4cd17a") if ok else QColor("#a78bfa")   # 成功：绿灯呼吸；失败：紫灯
-        self.flash_until = time.time() + 8
+        if ok:                                   # 成功：绿灯呼吸几秒；失败会用一句话告诉你，不亮灯
+            self.flash_color = QColor("#4cd17a")
+            self.flash_until = time.time() + 8
         self.last_msg = msg
         self.update_tip()
+
+    def tell(self, text):
+        """用一句大白话告诉你发生了什么（只在你正在等结果的时候用）。"""
+        self.bubble.show_message(text, ms=15000)
 
     def on_explain_progress(self, step):
         self.explain_step = step
@@ -887,10 +1029,9 @@ class Pet(QWidget):
         self.explaining = None
         self.update_tip()
         if err:
-            self.flash_color = QColor("#a78bfa")
-            self.flash_until = time.time() + 8
             self.last_msg = "深入浅出失败：" + err
             self.update_tip()
+            self.tell("深入浅出没写成：" + friendly(err))
             return
         alive = []
         for r in self.readers:                 # 关掉的窗口已经被销毁了，跳过它们
@@ -899,6 +1040,8 @@ class Pet(QWidget):
                     alive.append(r)
             except RuntimeError:
                 pass
+        self.last_msg = "深入浅出：" + item.get("_usage", "")
+        self.update_tip()
         w = ReaderWindow(item, text)
         self.readers = alive + [w]
         w.show()
@@ -920,41 +1063,16 @@ class Pet(QWidget):
         QApplication.quit()
 
     def show_usage(self):
-        today, month, total = usage_summary()
-
-        def line(name, t):
-            return "{}　¥{:.3f}　{} 次 · {:,} tokens".format(
-                name, t["cost"], t["calls"], t["in"] + t["out"])
-
-        text = "\n".join([line("今天", today), line("本月", month), line("累计", total)])
-        self.usage_text = text
-        self.bubble.show_message(text + "\n余额　查询中…", header="📊 DeepSeek 用量", small=True, ms=20000)
-        key = get_api_key()
-        if not key:
-            self.bubble.show_message(text + "\n余额　还没设置 API Key", header="📊 DeepSeek 用量", small=True, ms=20000)
-            return
-        self.balance_result = None
-
-        def run():
-            self.balance_result = fetch_balance(key, self.cfg["base_url"]) or "查询失败"
-        threading.Thread(target=run, daemon=True).start()
-
-        def done(tries=[0]):
-            if self.balance_result is None and tries[0] < 20:
-                tries[0] += 1
-                QTimer.singleShot(300, done)
-                return
-            self.bubble.show_message(self.usage_text + "\n余额　{}".format(self.balance_result or "查询超时"),
-                                     header="📊 DeepSeek 用量", small=True, ms=20000)
-        QTimer.singleShot(300, done)
-
-    def quiet_hour(self):
-        self.quiet_until = time.time() + 3600
-        self.bubble.show_message("好的，一小时内我不打扰你 🤫")
-
-    def cancel_quiet(self):
-        self.quiet_until = 0
-        self.bubble.show_message("我回来啦")
+        w = getattr(self, "usage_win", None)
+        try:
+            if w is not None and w.isVisible():
+                w.close()
+        except RuntimeError:
+            pass
+        self.usage_win = UsageWindow(self)
+        self.usage_win.show()
+        self.usage_win.raise_()
+        self.usage_win.activateWindow()
 
     def ask_key(self):
         key, ok = QInputDialog.getText(
@@ -1518,20 +1636,6 @@ class Pet(QWidget):
             p.setFont(f)
             p.drawText(r, Qt.AlignmentFlag.AlignCenter, str(min(len(self.queue), 9)))
         p.end()
-
-
-def dot_icon(color):
-    """右键菜单里用的彩色小圆点图标。"""
-    from PyQt6.QtGui import QIcon, QPixmap
-    pm = QPixmap(16, 16)
-    pm.fill(Qt.GlobalColor.transparent)
-    p = QPainter(pm)
-    p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(QColor(color))
-    p.drawEllipse(QRectF(3, 3, 10, 10))
-    p.end()
-    return QIcon(pm)
 
 
 def hide_dock_icon():

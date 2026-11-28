@@ -16,6 +16,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -156,6 +157,11 @@ def record_usage(cfg, usage):
     mult = price["peak_multiplier"] if is_peak_beijing() else 1.0
     cost = (hit * price["hit"] + miss * price["miss"] + out * price["out"]) / 1e6 * mult
 
+    for t in getattr(_TRACK, "stack", []):      # 记到正在进行的「这件事」的账上
+        t.calls += 1
+        t.tokens += prompt + out
+        t.cost += cost
+
     data = load_json(USAGE_FILE, {})
     d = data.setdefault(today_str(), {"calls": 0, "in": 0, "hit": 0, "out": 0, "cost": 0.0})
     d["calls"] += 1
@@ -200,13 +206,79 @@ def fetch_balance(key, base_url):
     return None
 
 
+# ------------------------------------------------------------------ 每件事单独记账
+LEDGER_FILE = DATA_DIR / "ledger.json"   # 最近做过的事：做了什么、用了多少 token、花了多少钱
+WHERE = "云端" if os.environ.get("GITHUB_ACTIONS") else "桌面"
+_TRACK = threading.local()
+
+
+class track:
+    """把一件事里所有的 DeepSeek 调用记在一起：
+        with track("深入浅出", 标题) as t:
+            ...
+        t.tokens / t.cost / t.calls / t.tools 就是这件事一共用了多少。没调用 DeepSeek 的不记账。"""
+
+    def __init__(self, what, title=""):
+        self.what, self.title = what, title
+        self.tokens, self.cost, self.calls, self.tools = 0, 0.0, 0, 0
+
+    def __enter__(self):
+        if not hasattr(_TRACK, "stack"):
+            _TRACK.stack = []
+        _TRACK.stack.append(self)
+        return self
+
+    def __exit__(self, *exc):
+        _TRACK.stack.remove(self)
+        if self.calls:
+            items = load_json(LEDGER_FILE, [])
+            items.append({"t": time.time(), "where": WHERE, "what": self.what, "title": self.title[:40],
+                          "tokens": self.tokens, "cost": round(self.cost, 6), "tools": self.tools})
+            save_json(LEDGER_FILE, items[-300:])
+        return False
+
+    def text(self):
+        """一句话：这件事用了多少。"""
+        if not self.calls:
+            return "没花钱"
+        s = "用了 {} token · ¥{:.3f}".format(fmt_tokens(self.tokens), self.cost)
+        if self.tools:
+            s += " · 查了 {} 次资料".format(self.tools)
+        return s
+
+
+def current_track():
+    st = getattr(_TRACK, "stack", [])
+    return st[-1] if st else None
+
+
+def fmt_tokens(n):
+    return "{:.1f} 万".format(n / 10000) if n >= 10000 else "{:,}".format(n)
+
+
+def ledger_recent(n=50):
+    return load_json(LEDGER_FILE, [])[-n:]
+
+
+# 桌面会把「云端今天花了多少」填进来，这样每日上限管的是两边合计
+EXTRA_SPENT_TODAY = lambda: 0.0  # noqa: E731
+
+
+def spent_today():
+    return usage_summary()[0]["cost"] + EXTRA_SPENT_TODAY()
+
+
+def budget_cap(cfg):
+    return float(cfg.get("daily_budget_yuan", 2.0))
+
+
 def check_daily_budget(cfg):
-    """每天的 DeepSeek 总花费上限（默认 1 元），超了就停到明天。"""
-    cap = float(cfg.get("daily_budget_yuan", 1.0))
+    """每天的 DeepSeek 总花费上限（云端 + 桌面合计，默认 2 元），超了就停到明天。"""
+    cap = budget_cap(cfg)
     if cap > 0:
-        spent = usage_summary()[0]["cost"]
+        spent = spent_today()
         if spent >= cap:
-            raise RuntimeError("今天 DeepSeek 已花 ¥{:.2f}，达到每日上限 ¥{:.2f}，明天再继续".format(spent, cap))
+            raise RuntimeError("今天已花 ¥{:.2f}，到了每日上限 ¥{:.2f}，明天再继续".format(spent, cap))
 
 
 # ------------------------------------------------------------------ 飞书推送
@@ -518,6 +590,51 @@ def remember_explain(item, path):
     save_json(EXPLAIN_INDEX, index)
 
 
+# ------------------------------------------------------------------ 信息源周报（云端生成，飞书和桌面卡片共用这个写法）
+REPORT_ICON = {"retire": "➖ 停用", "trial": "➕ 试用", "promote": "✅ 转正"}
+
+
+def week_cost_local():
+    """本机（桌面或云端）最近 7 天花了多少，以及最贵的一件事。"""
+    data = load_json(USAGE_FILE, {})
+    days = {day_str(i) for i in range(7)}
+    cost = sum(v.get("cost", 0) for k, v in data.items() if k in days)
+    since = time.time() - 7 * 86400
+    items = [x for x in ledger_recent(300) if x.get("t", 0) >= since]
+    top = max(items, key=lambda x: x.get("cost", 0)) if items else None
+    return round(cost, 6), top
+
+
+def report_lines(r, desk_cost=None, desk_top=None):
+    """周报写成几行字（飞书和桌面卡片共用）。desk_*：桌面这周的花费（只有桌面知道）。"""
+    out = ["信息源变化："]
+    if r["changes"]:
+        out += ["{} {}：{}".format(REPORT_ICON.get(c["kind"], c["kind"]), c["name"], c["reason"]) for c in r["changes"]]
+    else:
+        out.append("本周没有变化")
+    out.append("现在在用 {} 个源{}".format(r["using"], "（试用中：{}）".format("、".join(r["trials"])) if r["trials"] else ""))
+    if r["top"]:
+        out.append("贡献最多：" + "　".join("{} {} 条".format(n, k) for n, k in r["top"]))
+    if r["zero"]:
+        out.append("本周 0 条：" + "、".join(r["zero"]))
+    probs = r.get("problems") or {}
+    if probs:
+        out.append("")
+        out.append("本周云端出过的问题（不用你处理，截图给 Claude 就行）：")
+        out += ["· {} {} 次（最近一次：{}）".format(k, v.get("n", 0), v.get("last", "")) for k, v in probs.items()]
+    out.append("")
+    if desk_cost is None:
+        out.append("本周云端花费 ¥{:.3f}（桌面的花费在火柴人的周报卡片里）".format(r["cloud_cost"]))
+    else:
+        out.append("本周花费 ¥{:.3f}：云端 ¥{:.3f} · 桌面 ¥{:.3f}".format(r["cloud_cost"] + desk_cost, r["cloud_cost"], desk_cost))
+    tops = [x for x in (r.get("cloud_top"), desk_top) if x]
+    if tops:
+        x = max(tops, key=lambda x: x.get("cost", 0))
+        out.append("最贵的一件事：{}{} ¥{:.3f}".format(x.get("what", ""), "《{}》".format(x["title"]) if x.get("title") else "",
+                                                 x.get("cost", 0)))
+    return out
+
+
 # ------------------------------------------------------------------ 定期清理
 CLEAN_MARK = DATA_DIR / "last_cleanup.txt"
 
@@ -700,6 +817,11 @@ def run_tool(name, args, used_urls, left=0):
         return "工具出错：{}".format(ex)
 
 
+# 保险丝（程序内部用，不用管）：深入浅出每篇最多查几次资料、最多用多少 token
+EXPLAIN_MAX_TOOL_CALLS = 5
+EXPLAIN_MAX_TOKENS = 60000
+
+
 def explain_news(cfg, item, key, progress=None):
     """返回 (文章 markdown, 这次花费)。讲过的直接读缓存，不重复花钱。
     会自己决定要不要上网查资料，但有三道闸：每篇最多查几次、每篇 token 上限、每天花费上限。"""
@@ -714,9 +836,8 @@ def explain_news(cfg, item, key, progress=None):
     user = ("请把这条新闻给我讲清楚。\n\n标题：{}\n来源：{}\n摘要：{}\n链接：{}\n\n原文节选（可能不完整）：\n{}"
             .format(item["title"], item["source"], item.get("summary", ""), item["link"],
                     article or "（没能抓到原文，请只基于标题和摘要讲你能确定的部分，必要时可以查资料）"))
-    use_agent = cfg.get("explain_agent", True)
-    max_calls = int(cfg.get("explain_max_tool_calls", 5))
-    max_tokens = int(cfg.get("explain_max_tokens", 60000))
+    use_agent = True
+    max_calls, max_tokens = EXPLAIN_MAX_TOOL_CALLS, EXPLAIN_MAX_TOKENS
     system = load_explain_method() + (AGENT_RULES.format(max_calls=max_calls) if use_agent else "")
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
     client = OpenAI(api_key=key, base_url=cfg["base_url"], timeout=300)
@@ -766,6 +887,8 @@ def explain_news(cfg, item, key, progress=None):
                 result = run_tool(t.function.name, args, used_urls, left=max_calls - calls)
             messages.append({"role": "tool", "tool_call_id": t.id, "content": result})
     log("深入浅出：查资料 {} 次，约 {} tokens，¥{:.4f}".format(calls, tokens, cost))
+    if current_track():
+        current_track().tools = calls
     text = ((resp.choices[0].message.content if resp else "") or "").strip()
     if text:
         text += "\n\n---\n\n*来源：{} · [原文链接]({}) · 讲解生成于 {}{}*\n".format(
