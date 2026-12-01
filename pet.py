@@ -37,6 +37,9 @@ from core import (
 NEWS_CACHE = DATA_DIR / "news_cache.json"   # 上次从云端下载的新闻（断网时先用它）
 SHOWN_FILE = DATA_DIR / "shown.json"        # 已经弹给你看过的新闻链接
 REPORT_SEEN = DATA_DIR / "report_seen.txt"  # 看过的最近一份周报
+GH_TOKEN_FILE = DATA_DIR / "github_token.txt"   # 叫醒云端用的 GitHub 钥匙（只能运行本仓库的 Actions），只存在这台电脑上
+WAKE_AFTER = 60 * 60        # 云端超过 1 小时没更新，就叫醒它
+WAKE_EVERY = 60 * 60        # 叫醒之后至少隔 1 小时再叫，别催太勤
 FORMAT_VERSION = 1                          # 能读懂的 news.json 格式版本
 
 
@@ -100,6 +103,56 @@ def friendly(err):
     if "timed out" in low or "timeout" in low or "connection" in low:
         return "网络有点慢，没弄完。过一会儿再试一次就好"
     return "没弄成，过一会儿再试一次；一直不行就截图给 Claude（{}）".format(e[:60])
+
+
+def github_repo(cfg):
+    """从 news_url 里看出仓库是哪个（比如 jerry-aze/huochairen）。"""
+    m = re.search(r"raw\.githubusercontent\.com/([^/]+)/([^/]+)/", cfg.get("news_url", ""))
+    return "{}/{}".format(m.group(1), m.group(2)) if m else ""
+
+
+def load_gh_token():
+    try:
+        return GH_TOKEN_FILE.read_text(encoding="utf-8").strip()
+    except Exception:
+        return ""
+
+
+def save_gh_token(token):
+    GH_TOKEN_FILE.write_text(token.strip(), encoding="utf-8")
+    try:
+        os.chmod(GH_TOKEN_FILE, 0o600)
+    except Exception:
+        pass
+
+
+def wake_cloud(cfg, token):
+    """替你在 GitHub 上点一下「Run workflow」。返回 (成功没有, 一句话说明)。"""
+    repo = github_repo(cfg)
+    if not repo:
+        return False, "config.json 里的 news_url 看不出是哪个仓库"
+    try:
+        r = requests.post(
+            "https://api.github.com/repos/{}/actions/workflows/daily-feishu.yml/dispatches".format(repo),
+            headers={"Authorization": "Bearer " + token, "Accept": "application/vnd.github+json",
+                     "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "huochairen"},
+            json={"ref": "main"}, timeout=20)
+    except Exception as ex:
+        return False, "网络不通（{}）".format(str(ex)[:60])
+    if r.status_code == 204:
+        return True, "已经叫醒云端"
+    if r.status_code == 401:
+        return False, "GitHub 钥匙不对或者过期了"
+    if r.status_code in (403, 404):
+        return False, "GitHub 钥匙没有「运行 Actions」的权限，或者没选对仓库"
+    return False, "GitHub 返回 {}：{}".format(r.status_code, r.text[:80])
+
+
+class Waker(QObject):
+    done = pyqtSignal(bool, str, bool)    # 成功没有, 说明, 是不是刚设置钥匙时的测试
+
+    def start(self, cfg, token, test=False):
+        threading.Thread(target=lambda: self.done.emit(*wake_cloud(cfg, token), test), daemon=True).start()
 
 
 class Fetcher(QObject):
@@ -767,6 +820,10 @@ class Pet(QWidget):
         self.bubble = Bubble(self)
         self.fetcher = Fetcher(cfg)
         self.fetcher.done.connect(self.on_fetched)
+        self.waker = Waker()
+        self.waker.done.connect(self.on_woke)
+        self.last_wake = 0.0
+        self.wake_warned = False
         self.explaining = None      # 正在讲解的新闻标题
         self.readers = []
         self.explainer = Explainer(cfg)
@@ -863,6 +920,7 @@ class Pet(QWidget):
             self.last_ok = time.time()
             self.news, self.updated, self.cloud_usage = news, updated, usage
             self.report = report or self.report
+            self.maybe_wake()
             if self.first_sync:
                 self.first_sync = False
                 self.mark_shown(news)
@@ -892,6 +950,26 @@ class Pet(QWidget):
             if user_idle_seconds() < 60:
                 self.push_queue()
         self.update_tip()
+
+    def maybe_wake(self):
+        """GitHub 的定时经常偷懒（说好半小时一次，实际一天两三次）。云端超过 1 小时没更新，就叫醒它。"""
+        token = load_gh_token()
+        now = time.time()
+        if token and self.updated and now - self.updated > WAKE_AFTER and now - self.last_wake > WAKE_EVERY:
+            self.last_wake = now
+            log("云端 {} 分钟没更新了，叫醒它".format(int((now - self.updated) // 60)))
+            self.waker.start(self.cfg, token)
+
+    def on_woke(self, ok, msg, test):
+        log("叫醒云端：" + msg)
+        if test:
+            self.tell("✅ 钥匙好用！已经叫醒云端，几分钟后就有新新闻。以后你开着电脑时，新闻最多晚一个小时左右。"
+                      if ok else "钥匙没设置成功：{}。截图给 Claude 就行".format(msg))
+        elif ok:
+            self.wake_warned = False
+        elif not self.wake_warned and ("钥匙" in msg):     # 钥匙失效这种你能处理的事，才告诉你一次
+            self.wake_warned = True
+            self.tell("叫不醒云端了：{}。截图给 Claude，我带你重新弄一把".format(msg))
 
     def mark_shown(self, items):
         shown = set(self.shown)
@@ -963,6 +1041,8 @@ class Pet(QWidget):
         au.triggered.connect(self.show_usage)
         a4 = QAction("设置 DeepSeek API Key", self)
         a4.triggered.connect(self.ask_key)
+        ag = QAction("设置云端钥匙", self)
+        ag.triggered.connect(self.ask_gh_token)
         af = QAction("设置飞书推送", self)
         af.triggered.connect(self.ask_feishu)
         ae = QAction("打开「深入浅出」文件夹", self)
@@ -973,7 +1053,7 @@ class Pet(QWidget):
         ar.triggered.connect(self.restart)
         a6 = QAction("退出", self)
         a6.triggered.connect(QApplication.quit)
-        for a in (au, arp, a4, af, ae, a5):
+        for a in (au, arp, a4, af, ag, ae, a5):
             m.addAction(a)
         m.addSeparator()
         m.addAction(ar)
@@ -1055,7 +1135,8 @@ class Pet(QWidget):
             out = open(log_path, "a", encoding="utf-8")
             out.write("==== {} 右键重启 ====\n".format(datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
             out.flush()
-            subprocess.Popen([sys.executable, str(APP_DIR / "pet.py")], cwd=str(APP_DIR),
+            py = APP_DIR / ".venv" / "bin" / "python"      # 文件夹改过名也能找到
+            subprocess.Popen([str(py) if py.exists() else sys.executable, str(APP_DIR / "pet.py")], cwd=str(APP_DIR),
                              stdout=out, stderr=out, start_new_session=True)
         except Exception as ex:
             self.bubble.show_message("重启失败：{}".format(ex))
@@ -1081,7 +1162,19 @@ class Pet(QWidget):
             QLineEdit.EchoMode.Password)
         if ok and key.strip():
             save_api_key(key)
-            self.bubble.show_message("Key 存好了！右键「立刻抓一次」试试吧")
+            self.bubble.show_message("Key 存好了！以后深入浅出、推飞书就能用了")
+
+    def ask_gh_token(self):
+        token, ok = QInputDialog.getText(
+            None, "设置云端钥匙",
+            "粘贴 GitHub 钥匙（github_pat_ 开头，只能运行这个仓库的 Actions）\n"
+            "火柴人发现云端超过 1 小时没更新，就用它叫醒云端。只保存在你这台电脑上：",
+            QLineEdit.EchoMode.Password)
+        if ok and token.strip():
+            save_gh_token(token)
+            self.bubble.show_message("钥匙存好了，正在试着叫醒云端…")
+            self.last_wake = time.time()
+            self.waker.start(self.cfg, token.strip(), test=True)
 
     def ask_feishu(self):
         old = load_json(FEISHU_FILE, {})

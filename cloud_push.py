@@ -171,8 +171,8 @@ def maybe_push_daily(cfg, news):
     if not os.environ.get("FEISHU_WEBHOOK", "").strip():
         log("没设置 FEISHU_WEBHOOK，跳过飞书推送")
         return
-    manual = os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"   # 手动点 Run workflow：不用等到点
-    if not manual and datetime.now().hour < int(cfg.get("cloud_push_hour", 9)):
+    # 不管是定时、手动还是桌面火柴人叫醒的，都要到点（默认早上 9 点）以后才推，免得半夜推
+    if datetime.now().hour < int(cfg.get("cloud_push_hour", 9)):
         return
     limit = int(cfg.get("cloud_daily_limit", 1))
     left = limit - core.feishu_sent_today()
