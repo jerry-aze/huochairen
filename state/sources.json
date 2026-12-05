@@ -1,0 +1,273 @@
+{
+  "sources": [
+    {
+      "name": "OpenAI",
+      "type": "rss",
+      "url": "https://openai.com/news/rss.xml",
+      "status": "active",
+      "origin": "config",
+      "added": 1795909132.3903391,
+      "fails": 0,
+      "last_ok": 1796467019.3035502,
+      "last_err": "",
+      "picks": [
+        1796098373.568536,
+        1796146188.040496,
+        1796230659.7744586,
+        1796249183.5279055,
+        1796277772.2107036,
+        1796410793.8153808
+      ]
+    },
+    {
+      "name": "Google DeepMind",
+      "type": "rss",
+      "url": "https://deepmind.google/blog/rss.xml",
+      "status": "active",
+      "origin": "config",
+      "added": 1795909132.3903391,
+      "fails": 0,
+      "last_ok": 1796467019.303563,
+      "last_err": "",
+      "picks": [
+        1796146188.0403833
+      ]
+    },
+    {
+      "name": "Anthropic",
+      "type": "page",
+      "url": "https://www.anthropic.com/news",
+      "link_pattern": "anthropic\\.com/news/[^/]+$",
+      "status": "active",
+      "origin": "config",
+      "added": 1795909132.3903391,
+      "fails": 0,
+      "last_ok": 1796467019.332313,
+      "last_err": "",
+      "picks": []
+    },
+    {
+      "name": "Meta AI",
+      "type": "page",
+      "url": "https://ai.meta.com/blog/",
+      "link_pattern": "ai\\.meta\\.com/blog/[^/]+/?$",
+      "status": "active",
+      "origin": "config",
+      "added": 1795909132.3903391,
+      "fails": 53,
+      "last_ok": null,
+      "last_err": "400 Client Error: Bad Request for url: https://ai.meta.com/blog/",
+      "picks": []
+    },
+    {
+      "name": "Hacker News",
+      "type": "rss",
+      "url": "https://hnrss.org/frontpage?points=100",
+      "status": "active",
+      "origin": "config",
+      "added": 1795909132.3903391,
+      "fails": 0,
+      "last_ok": 1796467019.3323302,
+      "last_err": "",
+      "picks": [
+        1795987636.3885572,
+        1795987636.3886185,
+        1796007384.2247882,
+        1796007384.224878,
+        1796098373.5684574,
+        1796098373.5685134,
+        1796114173.730475,
+        1796114173.7304974,
+        1796122616.36018,
+        1796158404.047839,
+        1796240262.0717711,
+        1796266467.6938534,
+        1796326175.734511,
+        1796435145.2181916,
+        1796435145.2182496,
+        1796467035.2356343
+      ]
+    },
+    {
+      "name": "机器之心",
+      "type": "rss",
+      "url": "https://wechat2rss.bestblogs.dev/feed/8d97af31b0de9e48da74558af128a4673d78c9a3.xml",
+      "status": "active",
+      "origin": "config",
+      "added": 1795909132.3903391,
+      "fails": 0,
+      "last_ok": 1796467019.5346174,
+      "last_err": "",
+      "picks": [
+        1795958159.4398046,
+        1796206361.958723,
+        1796293397.0186274,
+        1796293397.018722,
+        1796293397.0187564,
+        1796410793.8152776
+      ]
+    },
+    {
+      "name": "量子位",
+      "type": "rss",
+      "url": "https://www.qbitai.com/feed",
+      "status": "active",
+      "origin": "config",
+      "added": 1795909132.3903391,
+      "fails": 0,
+      "last_ok": 1796467020.0960953,
+      "last_err": "HTTPSConnectionPool(host='www.qbitai.com', port=443): Max retries exceeded with url: /feed (Caused by ConnectTimeoutErro",
+      "picks": [
+        1795958159.4396951,
+        1795958159.4397714,
+        1796045176.5743642,
+        1796045176.5744805,
+        1796045176.57455,
+        1796114173.7304058,
+        1796122616.3600214,
+        1796122616.360139,
+        1796142426.0217426,
+        1796176682.4441805,
+        1796197018.7189271,
+        1796285671.7919538,
+        1796378373.4515495,
+        1796378373.4516165,
+        1796467035.2357037,
+        1796467035.2357612
+      ]
+    },
+    {
+      "name": "Hugging Face Blog",
+      "type": "rss",
+      "url": "https://huggingface.co/blog/feed.xml",
+      "status": "trial",
+      "origin": "discovered",
+      "added": 1796098395.8242931,
+      "trial_until": 1797307995.8242931,
+      "fails": 0,
+      "last_ok": 1796467020.0961013,
+      "last_err": "",
+      "picks": [
+        1796142426.0216548,
+        1796230659.7745652,
+        1796326175.7345743,
+        1796378373.4514685,
+        1796410793.8153484
+      ],
+      "why": "AI 上网找到的：第一手官方博客，聚焦开源模型与新工具发布（如 Olmicro 小模型、Granite Docling V2），正好补上现"
+    }
+  ],
+  "week": {
+    "start": 1796098395.8249743,
+    "stats": {
+      "OpenAI": {
+        "ok": 46,
+        "fail": 0,
+        "new": 13,
+        "picks": 5
+      },
+      "Google DeepMind": {
+        "ok": 46,
+        "fail": 0,
+        "new": 3,
+        "picks": 1
+      },
+      "Anthropic": {
+        "ok": 46,
+        "fail": 0,
+        "new": 2,
+        "picks": 0
+      },
+      "Meta AI": {
+        "ok": 0,
+        "fail": 46,
+        "new": 0,
+        "picks": 0
+      },
+      "Hacker News": {
+        "ok": 46,
+        "fail": 0,
+        "new": 148,
+        "picks": 10
+      },
+      "机器之心": {
+        "ok": 46,
+        "fail": 0,
+        "new": 16,
+        "picks": 5
+      },
+      "量子位": {
+        "ok": 45,
+        "fail": 1,
+        "new": 40,
+        "picks": 11
+      },
+      "Hugging Face Blog": {
+        "ok": 46,
+        "fail": 0,
+        "new": 10,
+        "picks": 5
+      }
+    },
+    "domains": {
+      "blog.cloudflare.com": 1,
+      "bel.belfortlabs.com": 1,
+      "hetzner.com": 1,
+      "aboutamazon.com": 1,
+      "nextplatform.com": 1,
+      "irl.meta.com": 1,
+      "spectrum.ieee.org": 1
+    }
+  },
+  "last_weekly": "2026-11-30",
+  "last_report": {
+    "id": "2026-11-30",
+    "period": "11-28 ~ 11-30",
+    "changes": [
+      {
+        "kind": "trial",
+        "name": "Hugging Face Blog",
+        "reason": "AI 上网找到的：第一手官方博客，聚焦开源模型与新工具发布（如 Olmicro 小模型、Granite Docling V2），正好补上现"
+      }
+    ],
+    "top": [
+      [
+        "Hacker News",
+        6
+      ],
+      [
+        "量子位",
+        5
+      ],
+      [
+        "OpenAI",
+        1
+      ],
+      [
+        "机器之心",
+        1
+      ]
+    ],
+    "zero": [
+      "Google DeepMind",
+      "Anthropic",
+      "Meta AI",
+      "Hugging Face Blog"
+    ],
+    "trials": [
+      "Hugging Face Blog"
+    ],
+    "using": 8,
+    "cloud_cost": 0.069267,
+    "cloud_top": {
+      "t": 1796098395.8237946,
+      "where": "云端",
+      "what": "找新信息源",
+      "title": "",
+      "tokens": 10417,
+      "cost": 0.009347,
+      "tools": 8
+    },
+    "problems": {}
+  }
+}

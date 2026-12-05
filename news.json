@@ -1,0 +1,580 @@
+{
+  "version": 1,
+  "updated": 1796467035.2527416,
+  "updated_text": "2026-12-05 02:37",
+  "news": [
+    {
+      "id": "https://github.com/openai/math/blob/main/preprints/Exotic-four-spheres-detected-by-Khovanov-homology-December-4-2026/paper.pdf",
+      "link": "https://github.com/openai/math/blob/main/preprints/Exotic-four-spheres-detected-by-Khovanov-homology-December-4-2026/paper.pdf",
+      "source": "Hacker News",
+      "title": "OpenAI称证伪四维光滑庞加莱猜想",
+      "summary": "OpenAI发布预印本，宣称用两条技术路线找到四维空间反例，数学界高度关注。",
+      "reason": "AI数学能力重大信号",
+      "score": 8,
+      "major": false,
+      "date": "2026-12-05",
+      "time": "12-05 02:37",
+      "added": 1796467035.235005,
+      "published": 1796435773
+    },
+    {
+      "id": "https://www.qbitai.com/2026/12/515458.html",
+      "link": "https://www.qbitai.com/2026/12/515458.html",
+      "source": "量子位",
+      "title": "MiniCPM5开源：15B模型手机可跑",
+      "summary": "国产开源模型MiniCPM5-15B-A2.5B达到奥数金牌水平，可在手机端运行。",
+      "reason": "端侧小模型能力突破",
+      "score": 8,
+      "major": false,
+      "date": "2026-12-05",
+      "time": "12-05 02:37",
+      "added": 1796467035.235005,
+      "published": 1796456594
+    },
+    {
+      "id": "https://www.qbitai.com/2026/12/515097.html",
+      "link": "https://www.qbitai.com/2026/12/515097.html",
+      "source": "量子位",
+      "title": "英伟达CUDA被开源？开源实现引热议",
+      "summary": "有开源项目在GitHub发布CUDA相关实现，称在同一块英伟达GPU上性能超过官方TensorRT。",
+      "reason": "AI算力生态或生变",
+      "score": 7,
+      "major": false,
+      "date": "2026-12-05",
+      "time": "12-05 02:37",
+      "added": 1796467035.235005,
+      "published": 1796437366
+    },
+    {
+      "id": "https://www.anthropic.com/research/measuring-capabilities-pacing-frontier",
+      "link": "https://www.anthropic.com/research/measuring-capabilities-pacing-frontier",
+      "source": "Hacker News",
+      "title": "Anthropic 提出用能力评测给前沿模型定节奏",
+      "summary": "Anthropic 发布研究，主张用系统化能力评测衡量前沿模型风险，为模型开发节奏与监管提供依据。",
+      "reason": "关乎前沿模型监管与发布节奏",
+      "score": 6,
+      "major": false,
+      "date": "2026-12-04",
+      "time": "12-04 17:45",
+      "added": 1796435145.2174249,
+      "published": 1796412755
+    },
+    {
+      "id": "https://spectrum.ieee.org/anthropic-ipo-security",
+      "link": "https://spectrum.ieee.org/anthropic-ipo-security",
+      "source": "Hacker News",
+      "title": "报告称 Claude 仍会被旧越狱手法攻破",
+      "summary": "IEEE Spectrum 报道，Anthropic 的 Claude 面对已知越狱提示仍会失守，引发企业部署安全担忧。",
+      "reason": "提醒企业别过度信任模型安全",
+      "score": 5,
+      "major": false,
+      "date": "2026-12-04",
+      "time": "12-04 17:45",
+      "added": 1796435145.2174249,
+      "published": 1796407399
+    },
+    {
+      "id": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651078299&idx=2&sn=86b826a7d7502c1c052e9b450fae49b0",
+      "link": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651078299&idx=2&sn=86b826a7d7502c1c052e9b450fae49b0",
+      "source": "机器之心",
+      "title": "AI 疑发现 NSA 早已知晓的 ECC 密码攻击",
+      "summary": "有研究称 AI 独立复现了针对椭圆曲线的密码攻击，据称美国国家安全局 2015 年即掌握，引发对现有加密体系安全性的重新评估。",
+      "reason": "动摇主流加密标准",
+      "score": 8,
+      "major": false,
+      "date": "2026-12-04",
+      "time": "12-04 10:59",
+      "added": 1796410793.8146698,
+      "published": 1796375640
+    },
+    {
+      "id": "https://huggingface.co/blog/MultiverseComputingCAI/ash-a-compact-robot-model",
+      "link": "https://huggingface.co/blog/MultiverseComputingCAI/ash-a-compact-robot-model",
+      "source": "Hugging Face Blog",
+      "title": "Hugging Face 发布端侧物理 AI 模型 Ash",
+      "summary": "面向边缘设备的新型物理 AI 模型 Ash 上线，可在本地完成具身智能与机器人相关任务，降低对云端算力的依赖。",
+      "reason": "具身智能走向端侧",
+      "score": 6,
+      "major": false,
+      "date": "2026-12-04",
+      "time": "12-04 10:59",
+      "added": 1796410793.8146698,
+      "published": 1796398206
+    },
+    {
+      "id": "https://openai.com/index/expanding-ai-access-california-government",
+      "link": "https://openai.com/index/expanding-ai-access-california-government",
+      "source": "OpenAI",
+      "title": "OpenAI 免平台费向加州公共机构开放企业版",
+      "summary": "加州州级与地方机构可免收每人每月平台费使用 ChatGPT Enterprise，用量费用再打五折，面向公共服务场景。",
+      "reason": "政府大规模采用样本",
+      "score": 5,
+      "major": false,
+      "date": "2026-12-04",
+      "time": "12-04 10:59",
+      "added": 1796410793.8146698,
+      "published": 1796400000
+    },
+    {
+      "id": "https://huggingface.co/blog/qwen4",
+      "link": "https://huggingface.co/blog/qwen4",
+      "source": "Hugging Face Blog",
+      "title": "阿里发布 Qwen 4：端侧也能跑的前沿智能",
+      "summary": "通义千问发布第四代模型 Qwen 4，主打端侧设备即可运行前沿级智能，开源权重同步放出。",
+      "reason": "新一代开源旗舰模型",
+      "score": 8,
+      "major": false,
+      "date": "2026-12-04",
+      "time": "12-04 01:59",
+      "added": 1796378373.4506893,
+      "published": 1796342400
+    },
+    {
+      "id": "https://www.qbitai.com/2026/12/514978.html",
+      "link": "https://www.qbitai.com/2026/12/514978.html",
+      "source": "量子位",
+      "title": "字节豆包推出“AI 同事”，可进通讯录走审批",
+      "summary": "豆包发布可加入企业通讯录、参与审批与协作流程的“AI 同事”，全组可共用同一个 AI 助手。",
+      "reason": "AI 从工具变成团队成员",
+      "score": 7,
+      "major": false,
+      "date": "2026-12-04",
+      "time": "12-04 01:59",
+      "added": 1796378373.4506893,
+      "published": 1796365835
+    },
+    {
+      "id": "https://www.qbitai.com/2026/12/514860.html",
+      "link": "https://www.qbitai.com/2026/12/514860.html",
+      "source": "量子位",
+      "title": "Claude 攻破数十年数学悬案",
+      "summary": "报道称 Claude 解决了悬置数十年的希尔伯特空间不变子空间问题，展示 AI 在高等数学证明上的新突破。",
+      "reason": "AI 科研能力边界再扩张",
+      "score": 7,
+      "major": false,
+      "date": "2026-12-04",
+      "time": "12-04 01:59",
+      "added": 1796378373.4506893,
+      "published": 1796305313
+    },
+    {
+      "id": "https://github.com/MiniMax-AI/MiniMax-M4",
+      "link": "https://github.com/MiniMax-AI/MiniMax-M4",
+      "source": "Hacker News",
+      "title": "MiniMax 发布开源旗舰模型 M4",
+      "summary": "MiniMax 推出新旗舰模型 M4，重点强化编程与智能体能力，并开放模型权重供下载使用。",
+      "reason": "开源旗舰再升级，影响选型",
+      "score": 8,
+      "major": false,
+      "date": "2026-12-03",
+      "time": "12-03 11:29",
+      "added": 1796326175.7337162,
+      "published": 1796313154
+    },
+    {
+      "id": "https://huggingface.co/blog/allenai/molmo3",
+      "link": "https://huggingface.co/blog/allenai/molmo3",
+      "source": "Hugging Face Blog",
+      "title": "AI2 开源 Molmo 3：视觉模型懂 3D",
+      "summary": "Molmo 3 把 3D 理解与空间定位引入开源视觉语言模型，可直接在真实场景中定位物体。",
+      "reason": "开源多模态能力再进一步",
+      "score": 7,
+      "major": false,
+      "date": "2026-12-03",
+      "time": "12-03 11:29",
+      "added": 1796326175.7337162,
+      "published": 1796313332
+    },
+    {
+      "id": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651077872&idx=3&sn=7b45d1cb71a0d9e837fcf76266260992",
+      "link": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651077872&idx=3&sn=7b45d1cb71a0d9e837fcf76266260992",
+      "source": "机器之心",
+      "title": "VideoRSI：27B开源模型自进化学会视觉编程",
+      "summary": "借助可验证的自我进化，开源模型掌握复杂视觉编程，能力逼近顶尖闭源模型。",
+      "reason": "开源模型能力边界再拓宽",
+      "score": 7,
+      "major": false,
+      "date": "2026-12-03",
+      "time": "12-03 02:23",
+      "added": 1796293397.01806,
+      "published": 1796281140
+    },
+    {
+      "id": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651077612&idx=1&sn=158eb3482f0e91037b23b4ca8b424492",
+      "link": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651077612&idx=1&sn=158eb3482f0e91037b23b4ca8b424492",
+      "source": "机器之心",
+      "title": "openPangu首发昇腾950低精度千卡训练",
+      "summary": "在昇腾950上完成千卡低精度训练，MFU达51%，单Token时延2毫秒。",
+      "reason": "国产算力训练效率获关键验证",
+      "score": 7,
+      "major": false,
+      "date": "2026-12-03",
+      "time": "12-03 02:23",
+      "added": 1796293397.01806,
+      "published": 1796210220
+    },
+    {
+      "id": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651077612&idx=3&sn=4e3b81178829945a7926e4b7be587db7",
+      "link": "https://mp.weixin.qq.com/s?__biz=MzA3MzI4MjgzMw==&mid=2651077612&idx=3&sn=4e3b81178829945a7926e4b7be587db7",
+      "source": "机器之心",
+      "title": "可灵开源VibeVideoAgent视频生成智能体",
+      "summary": "为基于Coding的视频生成构建感知闭环，智能体可看见、听见并修复自己渲染的草稿。",
+      "reason": "视频生成智能体开源可复用",
+      "score": 5,
+      "major": false,
+      "date": "2026-12-03",
+      "time": "12-03 02:23",
+      "added": 1796293397.01806,
+      "published": 1796210220
+    },
+    {
+      "id": "https://www.qbitai.com/2026/12/514531.html",
+      "link": "https://www.qbitai.com/2026/12/514531.html",
+      "source": "量子位",
+      "title": "上海创智学院学生从零训出千亿级开源基模",
+      "summary": "一群学生从零训练出千亿参数级开源基础模型，跻身 300B 量级第一梯队。",
+      "reason": "草根团队训出千亿开源模型",
+      "score": 8,
+      "major": false,
+      "date": "2026-12-03",
+      "time": "12-03 00:14",
+      "added": 1796285671.791348,
+      "published": 1796273977
+    }
+  ],
+  "usage": {
+    "date": "2026-12-05",
+    "today": {
+      "cost": 0.015646,
+      "tokens": 5185,
+      "calls": 1
+    },
+    "month": {
+      "cost": 0.162326,
+      "tokens": 72030,
+      "calls": 44
+    },
+    "ledger": [
+      {
+        "t": 1796173039.228499,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "2 条候选，收录 0 条",
+        "tokens": 897,
+        "cost": 0.000506,
+        "tools": 0
+      },
+      {
+        "t": 1796176682.4437892,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "1 条候选，收录 1 条",
+        "tokens": 1171,
+        "cost": 0.003768,
+        "tools": 0
+      },
+      {
+        "t": 1796181053.580078,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "2 条候选，收录 0 条",
+        "tokens": 1003,
+        "cost": 0.002828,
+        "tools": 0
+      },
+      {
+        "t": 1796185085.7655323,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "1 条候选，收录 0 条",
+        "tokens": 845,
+        "cost": 0.000424,
+        "tools": 0
+      },
+      {
+        "t": 1796189565.2825024,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "2 条候选，收录 0 条",
+        "tokens": 1024,
+        "cost": 0.001029,
+        "tools": 0
+      },
+      {
+        "t": 1796193232.5234551,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "3 条候选，收录 0 条",
+        "tokens": 1002,
+        "cost": 0.001372,
+        "tools": 0
+      },
+      {
+        "t": 1796197018.7186074,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "5 条候选，收录 1 条",
+        "tokens": 1630,
+        "cost": 0.005928,
+        "tools": 0
+      },
+      {
+        "t": 1796200793.8170052,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "1 条候选，收录 0 条",
+        "tokens": 792,
+        "cost": 0.002004,
+        "tools": 0
+      },
+      {
+        "t": 1796206361.958282,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "2 条候选，收录 1 条",
+        "tokens": 1184,
+        "cost": 0.001693,
+        "tools": 0
+      },
+      {
+        "t": 1796210536.827762,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "2 条候选，收录 0 条",
+        "tokens": 846,
+        "cost": 0.001029,
+        "tools": 0
+      },
+      {
+        "t": 1796214312.3051372,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "3 条候选，收录 0 条",
+        "tokens": 960,
+        "cost": 0.001025,
+        "tools": 0
+      },
+      {
+        "t": 1796230659.7741592,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "9 条候选，收录 2 条",
+        "tokens": 1915,
+        "cost": 0.003573,
+        "tools": 0
+      },
+      {
+        "t": 1796233859.9888954,
+        "where": "云端",
+        "what": "每日飞书推送",
+        "title": "云计算巨头首个开源大模型发布",
+        "tokens": 3502,
+        "cost": 0.004879,
+        "tools": 0
+      },
+      {
+        "t": 1796240262.0714912,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "3 条候选，收录 1 条",
+        "tokens": 1110,
+        "cost": 0.001734,
+        "tools": 0
+      },
+      {
+        "t": 1796244499.1215174,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "5 条候选，收录 0 条",
+        "tokens": 1186,
+        "cost": 0.001705,
+        "tools": 0
+      },
+      {
+        "t": 1796249183.5274613,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "7 条候选，收录 1 条",
+        "tokens": 1805,
+        "cost": 0.003463,
+        "tools": 0
+      },
+      {
+        "t": 1796253850.0109258,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "4 条候选，收录 0 条",
+        "tokens": 1081,
+        "cost": 0.001342,
+        "tools": 0
+      },
+      {
+        "t": 1796258411.8986356,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "3 条候选，收录 0 条",
+        "tokens": 1093,
+        "cost": 0.001098,
+        "tools": 0
+      },
+      {
+        "t": 1796262131.3816493,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "3 条候选，收录 0 条",
+        "tokens": 956,
+        "cost": 0.001208,
+        "tools": 0
+      },
+      {
+        "t": 1796266467.693166,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "2 条候选，收录 1 条",
+        "tokens": 1512,
+        "cost": 0.006094,
+        "tools": 0
+      },
+      {
+        "t": 1796277772.2101197,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "8 条候选，收录 1 条",
+        "tokens": 1536,
+        "cost": 0.005562,
+        "tools": 0
+      },
+      {
+        "t": 1796285671.7915359,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "6 条候选，收录 1 条",
+        "tokens": 1604,
+        "cost": 0.00724,
+        "tools": 0
+      },
+      {
+        "t": 1796293397.0182502,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "6 条候选，收录 3 条",
+        "tokens": 1724,
+        "cost": 0.004088,
+        "tools": 0
+      },
+      {
+        "t": 1796326175.7339647,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "16 条候选，收录 2 条",
+        "tokens": 3302,
+        "cost": 0.008138,
+        "tools": 0
+      },
+      {
+        "t": 1796326180.4173796,
+        "where": "云端",
+        "what": "每日飞书推送",
+        "title": "MiniMax 发布开源旗舰模型 M4",
+        "tokens": 1228,
+        "cost": 0.003226,
+        "tools": 0
+      },
+      {
+        "t": 1796378373.4509606,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "24 条候选，收录 3 条",
+        "tokens": 2879,
+        "cost": 0.011512,
+        "tools": 0
+      },
+      {
+        "t": 1796410793.8148646,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "17 条候选，收录 3 条",
+        "tokens": 3884,
+        "cost": 0.010517,
+        "tools": 0
+      },
+      {
+        "t": 1796410800.826484,
+        "where": "云端",
+        "what": "每日飞书推送",
+        "title": "阿里发布 Qwen 4：端侧也能跑的前沿智能",
+        "tokens": 2955,
+        "cost": 0.006399,
+        "tools": 0
+      },
+      {
+        "t": 1796435145.217697,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "13 条候选，收录 2 条",
+        "tokens": 2789,
+        "cost": 0.006338,
+        "tools": 0
+      },
+      {
+        "t": 1796467035.2352235,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "22 条候选，收录 3 条",
+        "tokens": 5185,
+        "cost": 0.015646,
+        "tools": 0
+      }
+    ]
+  },
+  "report": {
+    "id": "2026-11-30",
+    "period": "11-28 ~ 11-30",
+    "changes": [
+      {
+        "kind": "trial",
+        "name": "Hugging Face Blog",
+        "reason": "AI 上网找到的：第一手官方博客，聚焦开源模型与新工具发布（如 Olmicro 小模型、Granite Docling V2），正好补上现"
+      }
+    ],
+    "top": [
+      [
+        "Hacker News",
+        6
+      ],
+      [
+        "量子位",
+        5
+      ],
+      [
+        "OpenAI",
+        1
+      ],
+      [
+        "机器之心",
+        1
+      ]
+    ],
+    "zero": [
+      "Google DeepMind",
+      "Anthropic",
+      "Meta AI",
+      "Hugging Face Blog"
+    ],
+    "trials": [
+      "Hugging Face Blog"
+    ],
+    "using": 8,
+    "cloud_cost": 0.069267,
+    "cloud_top": {
+      "t": 1796098395.8237946,
+      "where": "云端",
+      "what": "找新信息源",
+      "title": "",
+      "tokens": 10417,
+      "cost": 0.009347,
+      "tools": 8
+    },
+    "problems": {}
+  }
+}
