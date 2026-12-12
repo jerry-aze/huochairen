@@ -501,8 +501,11 @@ def reason_line(it):
     if it.get("_label"):
         parts.append("📌 " + it["_label"])
     if it.get("for_you"):
-        head = "🆕 你盯的{}有新动作".format(it.get("who") or "公司")
-        parts.append(head + "：" + (("怎么用：" + it["how_to"]) if it.get("how_to") else it.get("reason", "")))
+        who = "🆕 " + (it.get("who") or "你盯的公司")
+        text = it.get("reason", "")
+        if it.get("how_to"):
+            text = (text + "。" if text else "") + "怎么用：" + it["how_to"]
+        parts.append(who + "　" + text)
     elif it.get("reason"):
         parts.append(("⭐ " if it.get("major") else "💡 ") + it["reason"])
     return "　".join(parts)

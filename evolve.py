@@ -298,6 +298,12 @@ def fetch_all(reg):
                 src["fails"] = 0
                 src["last_ok"] = time.time()
                 st["ok"] += 1
+                if not src.get("baselined"):
+                    # 这个源第一次抓成功：页面上已经挂着的都是旧文章（网页源没有发布时间，分不出新旧），
+                    # 只记成「看过」，不当新闻推。以后新冒出来的链接才算新的
+                    for x in items:
+                        x["baseline"] = True
+                    src["baselined"] = True
             out.extend(items)
     return out
 
