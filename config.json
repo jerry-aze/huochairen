@@ -12,7 +12,7 @@
   "history_days": 3,
 
   "explain_keep_days": 30,
-  "daily_budget_yuan": 2.0,
+  "daily_budget_yuan": 5.0,
 
   "my_tools": ["Claude（含 Claude Code、Claude Duet）", "ChatGPT / OpenAI", "DeepSeek", "Gemini", "Grok", "字节（豆包、扣子等）", "Kimi", "智谱（智谱清言、GLM）", "阿里（通义、千问）", "腾讯（元宝、混元）"],
 
