@@ -10,15 +10,24 @@
   "explain_keep_days": 30,
   "daily_budget_yuan": 2.0,
 
+  "my_tools": ["Claude（含 Claude Code、Claude Duet）", "ChatGPT / OpenAI", "DeepSeek", "Gemini", "Grok", "字节（豆包、扣子等）", "Kimi", "智谱（智谱清言、GLM）", "阿里（通义、千问）", "腾讯（元宝、混元）"],
+
   "interests": "我做 AI 产品，不写代码。按这个先后看新闻：1. 工作用（最重要）：各家 AI 公司的新产品、新功能、重大更新（模型变强了要说清楚能做什么新事）；AI 产品的商业动态（定价、用户量、收入、收购、重要合作）；Agent 和 AI 应用的新形态、行业趋势；值得借鉴的产品设计。2. 自己用：普通人能直接上手的新工具、新玩法、实用技巧。3. 了解大势：真正改变行业格局的大事、重要政策和监管、大公司的战略变化。不推：纯技术和学术研究（论文、算法、跑分、底层工程、硬件驱动、加密、基础设施细节），除非它直接改变了 AI 产品能做什么；小额融资、人事变动、营销软文、观点口水战、标题党、同一件事的重复报道。",
 
   "sources": [
-    { "name": "OpenAI", "type": "rss", "url": "https://openai.com/news/rss.xml" },
-    { "name": "Google DeepMind", "type": "rss", "url": "https://deepmind.google/blog/rss.xml" },
-    { "name": "Anthropic", "type": "page", "url": "https://www.anthropic.com/news", "link_pattern": "anthropic\\.com/news/[^/]+$" },
+    { "name": "OpenAI", "type": "rss", "url": "https://openai.com/news/rss.xml", "watch": true },
+    { "name": "Google DeepMind", "type": "rss", "url": "https://deepmind.google/blog/rss.xml", "watch": true },
+    { "name": "Anthropic", "type": "page", "url": "https://www.anthropic.com/news", "link_pattern": "anthropic\\.com/news/[^/]+$", "watch": true },
     { "name": "Meta AI", "type": "page", "url": "https://ai.meta.com/blog/", "link_pattern": "ai\\.meta\\.com/blog/[^/]+/?$" },
     { "name": "Hacker News", "type": "rss", "url": "https://hnrss.org/frontpage?points=100" },
     { "name": "机器之心", "type": "rss", "url": "https://wechat2rss.bestblogs.dev/feed/8d97af31b0de9e48da74558af128a4673d78c9a3.xml" },
-    { "name": "量子位", "type": "rss", "url": "https://www.qbitai.com/feed" }
+    { "name": "量子位", "type": "rss", "url": "https://www.qbitai.com/feed" },
+    { "name": "谷歌 AI 官方博客", "type": "rss", "url": "https://blog.google/technology/ai/rss/", "watch": true },
+    { "name": "DeepSeek 官方发布", "type": "page", "url": "https://api-docs.deepseek.com/news/news1226", "link_pattern": "api-docs\\.deepseek\\.com/(zh-cn/)?news/news\\d+/?$", "watch": true },
+    { "name": "DeepSeek 公众号", "type": "rss", "url": "https://wechat2rss.bestblogs.dev/feed/1709da4f538d4ce4fb6d7a8ba1a5a1c297919601.xml", "watch": true },
+    { "name": "智谱公众号", "type": "rss", "url": "https://wechat2rss.bestblogs.dev/feed/433d2134dca54d80804daf32e8be546155be3300.xml", "watch": true },
+    { "name": "腾讯混元公众号", "type": "rss", "url": "https://wechat2rss.bestblogs.dev/feed/306ce19a1ca590c9c2df781789e828d1acfa1356.xml", "watch": true },
+    { "name": "Grok（SpaceXSI）官方新闻", "type": "page", "url": "https://spacexsi.com/news", "link_pattern": "spacexsi\\.com/news/[^/]+/?$", "watch": true },
+    { "name": "TestingCatalog（各家内测和爆料）", "type": "rss", "url": "https://www.testingcatalog.com/rss/", "watch": true }
   ]
 }

@@ -243,11 +243,15 @@ def load_registry(cfg):
     reg.setdefault("week", {"start": time.time(), "stats": {}, "domains": {}})
     reg.setdefault("last_weekly", "")
     known = {norm_url(s["url"]) for s in reg["sources"]}
+    watch = {norm_url(c["url"]): bool(c.get("watch")) for c in cfg.get("sources", [])}
+    for s in reg["sources"]:                       # 名册里已有的源，跟着 config 更新「盯着、免淘汰」标记
+        if norm_url(s["url"]) in watch:
+            s["watch"] = watch[norm_url(s["url"])]
     now = time.time()
     for c in cfg.get("sources", []):
         if norm_url(c["url"]) in known:
             continue
-        s = {k: v for k, v in c.items() if k in ("name", "type", "url", "link_pattern")}
+        s = {k: v for k, v in c.items() if k in ("name", "type", "url", "link_pattern", "watch")}
         s.update({"status": "active" if c.get("enabled", True) else "retired", "origin": "config",
                   "added": now, "fails": 0, "last_ok": None, "last_err": "", "picks": []})
         reg["sources"].append(s)
@@ -370,7 +374,8 @@ def review(reg):
                 s["status"], s["retired"] = "retired", now
                 s["why"] = "试用两周，一条都没被收录"
                 changes.append({"kind": "retire", "name": s["name"], "reason": s["why"]})
-        elif (s["status"] == "active" and now - s.get("added", now) >= IDLE_DAYS * 86400
+        elif (s["status"] == "active" and not s.get("watch")      # 盯的公司的官方源平时安静是正常的，不因为没贡献停用
+              and now - s.get("added", now) >= IDLE_DAYS * 86400
               and _picks_since(s, now - IDLE_DAYS * 86400) == 0 and active_count() > MIN_ACTIVE):
             s["status"], s["retired"] = "retired", now
             s["why"] = "三周没贡献过一条收录的新闻"

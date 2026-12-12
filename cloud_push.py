@@ -44,11 +44,13 @@ PROMPT = """你是一个 AI 新闻编辑，帮一位用户挑出对他有用的 
 他的标准：
 {interests}
 
+他自己每天在用、而且要第一时间盯着动向的 AI 公司和工具：{tools}
+
 最近几天已经收录过的新闻（同一件事不要再选，除非有重大新进展）：
 {already}
 
 请你：
-1. 从下面的新条目里，只挑对他真正有用的，最多 {max_n} 条。判断标准不是「技术上重不重要」，而是「对他有没有用」。
+1. 从下面的新条目里，只挑对他真正有用的普通新闻，最多 {max_n} 条（可以是 0 条）。第 5 条说的「盯的公司的动向」不占这个名额，另外最多再选 3 条。判断标准不是「技术上重不重要」，而是「对他有没有用」。
    纯技术和学术研究（论文、算法、跑分、底层工程、硬件、加密、基础设施细节）一律不选，除非它直接改变了 AI 产品能做什么。
    没有合适的就返回空列表，宁缺毋滥。
 2. 同一件事被多个来源报道时只留一条，优先保留官方来源。
@@ -58,9 +60,17 @@ PROMPT = """你是一个 AI 新闻编辑，帮一位用户挑出对他有用的 
 4. 每条按「对他的价值」打分 score（1-10 的整数）：
    10 = 行业格局级大事；7-9 = 做 AI 产品必须知道的发布、功能、商业动态；4-6 = 值得一看；1-3 = 可看可不看。
    特别重大的另外标 "major": true。
+5. 他盯的这些公司的任何重要动向，他都要第一时间知道，标 "for_you": true，并在 who 里写公司或产品名（如「Claude」「DeepSeek」）：
+   - 发布了新模型、模型升级、新产品、新功能、新入口、价格或额度变化 → score 至少 8
+   - 准备发布、即将上线、内测、可信的爆料和风声 → score 至少 7，在摘要里说清楚「还没正式发布」或「是传闻」
+   - 上市、大额融资、收购合并、重要战略调整 → score 至少 7
+   这条规则优先于「不推纯技术」：这些公司发新模型，哪怕偏技术也要选，用大白话讲它能做什么。
+   只是普通论文、小的人事变动、营销活动，不算。
+   如果他现在就能用上，再写 how_to：一句话告诉他怎么用（在哪打开、哪些账号能用），不超过 40 字；
+   how_to 只能写条目里看得到的信息，看不出来或还不能用就写空字符串，不要猜。
 
 只输出 JSON，格式如下：
-{{"picks": [{{"i": 编号, "title": "中文标题", "summary": "一句话摘要", "reason": "推荐理由", "score": 7, "major": false}}]}}
+{{"picks": [{{"i": 编号, "title": "中文标题", "summary": "一句话摘要", "reason": "推荐理由", "score": 7, "major": false, "for_you": false, "who": "", "how_to": ""}}]}}
 
 新条目（编号、来源、标题、简介）：
 {items}"""
@@ -76,6 +86,7 @@ def summarize(cfg, cands, key, already, max_n):
         lines.append("[{}]（{}）{}{}".format(i, c["source"], c["title"], snippet))
     prompt = PROMPT.format(
         interests=cfg.get("interests", "AI 领域的重要新闻"),
+        tools="、".join(cfg.get("my_tools", [])) or "（没填）",
         already="\n".join("- " + n["title"] for n in already[:40]) or "（无）",
         max_n=max_n, items="\n".join(lines))
     client = OpenAI(api_key=key, base_url=cfg["base_url"], timeout=120)
@@ -94,7 +105,11 @@ def summarize(cfg, cands, key, already, max_n):
 
     now = time.time()
     out = []
-    for p in data.get("picks", [])[:max_n]:
+    n_normal = n_watch = 0
+    for p in data.get("picks", []):
+        watch = bool(p.get("for_you"))
+        if (watch and n_watch >= 3) or (not watch and n_normal >= max_n):   # 普通新闻守名额；盯的公司另外最多 3 条
+            continue
         try:
             c = cands[int(p["i"])]
         except Exception:
@@ -109,10 +124,15 @@ def summarize(cfg, cands, key, already, max_n):
             "summary": (p.get("summary") or "")[:140],
             "reason": (p.get("reason") or "")[:30],
             "score": score, "major": bool(p.get("major")),
+            "for_you": watch, "who": (p.get("who") or "")[:20], "how_to": (p.get("how_to") or "")[:60],
             "date": today_str(), "time": datetime.now().strftime("%m-%d %H:%M"),
             "added": now, "published": c["ts"],
         })
-    out.sort(key=lambda n: (-n["score"], not n["major"]))
+        if watch:
+            n_watch += 1
+        else:
+            n_normal += 1
+    out.sort(key=lambda n: (not n["for_you"], -n["score"], not n["major"]))
     return out
 
 
@@ -197,8 +217,8 @@ def run(cfg, key, news, reg):
 
     # 2) DeepSeek 挑选、打分（失败就不记「看过」，下次重试）
     room = MAX_PER_DAY - sum(1 for n in news if n.get("date") == today_str())
-    max_n = min(MAX_PER_RUN, room)
-    if cands and max_n > 0:
+    max_n = max(0, min(MAX_PER_RUN, room))       # 普通新闻的名额；盯的公司的动向不受它限制
+    if cands:
         if not key:
             log("没设置 DEEPSEEK_API_KEY，没法挑新闻")
             evolve.note_problem(reg, "没设置 DEEPSEEK_API_KEY")

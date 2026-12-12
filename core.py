@@ -282,7 +282,7 @@ def load_explain_method():
     try:
         return (APP_DIR / "深入浅出.md").read_text(encoding="utf-8")
     except Exception:
-        return "请用深入浅出的方式，写一篇 2000 字左右的中文文章，把这条新闻讲清楚。不要编造数据。"
+        return "像一个懂行又松弛的朋友聊天那样，用 1500 字左右的大白话把这条新闻讲清楚。不要编造数据。"
 
 
 def fetch_article_text(url, limit=8000):

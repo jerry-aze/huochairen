@@ -77,7 +77,7 @@ def cloud_today(usage):
 def pick_display(news, days=3):
     """点小人时看什么：今天的全部（新的在前）+ 之前每天最重要的那 1 条。永远不会空着。"""
     today = [n for n in news if n.get("date") == today_str()]
-    today.sort(key=lambda n: n.get("added", 0), reverse=True)
+    today.sort(key=lambda n: (not n.get("for_you"), -n.get("added", 0)))   # 你在用的工具出了新功能，排第一
     out = list(today)
     for d, name in ((1, "昨天"), (2, "前天"))[:max(0, days - 1)]:
         day = [n for n in news if n.get("date") == day_str(d)]
@@ -496,11 +496,14 @@ TEXT_GRAY = "#6b7280"
 
 
 def reason_line(it):
-    """推荐理由：⭐ 重大新闻 / 💡 其他；前几天留下来的那条标「📌 昨天最重要」。"""
+    """推荐理由：🆕 你盯的公司有新动作 / ⭐ 重大新闻 / 💡 其他；前几天留下来的那条标「📌 昨天最重要」。"""
     parts = []
     if it.get("_label"):
         parts.append("📌 " + it["_label"])
-    if it.get("reason"):
+    if it.get("for_you"):
+        head = "🆕 你盯的{}有新动作".format(it.get("who") or "公司")
+        parts.append(head + "：" + (("怎么用：" + it["how_to"]) if it.get("how_to") else it.get("reason", "")))
+    elif it.get("reason"):
         parts.append(("⭐ " if it.get("major") else "💡 ") + it["reason"])
     return "　".join(parts)
 
@@ -858,7 +861,7 @@ class Pet(QWidget):
             shown = set(self.shown) | {n["link"] for n in self.queue}   # 已在「待看」里的不算新的，免得反复掏同一份报纸
             new = [n for n in news if n["link"] not in shown
                    and time.time() - n.get("added", 0) < 24 * 3600]
-            new.sort(key=lambda n: n.get("added", 0), reverse=True)
+            new.sort(key=lambda n: (not n.get("for_you"), -n.get("added", 0)))
             self.last_msg = ""
             if new:
                 self.start_fish()
@@ -878,6 +881,7 @@ class Pet(QWidget):
         if new:
             links = {n["link"] for n in self.queue}
             self.queue = [n for n in new if n["link"] not in links] + self.queue
+            self.queue.sort(key=lambda n: not n.get("for_you"))      # 稳定排序：🆕 的挪到最前，其余顺序不变
             if user_idle_seconds() < 60:
                 self.push_queue()
         self.update_tip()
