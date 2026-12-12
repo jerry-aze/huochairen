@@ -29,6 +29,7 @@
     { "name": "腾讯混元公众号", "type": "rss", "url": "https://wechat2rss.bestblogs.dev/feed/306ce19a1ca590c9c2df781789e828d1acfa1356.xml", "watch": true },
     { "name": "Grok（SpaceXSI）官方新闻", "type": "page", "url": "https://spacexsi.com/news", "link_pattern": "spacexsi\\.com/news/[^/]+/?$", "watch": true },
     { "name": "TestingCatalog（各家内测和爆料）", "type": "rss", "url": "https://www.testingcatalog.com/rss/", "watch": true },
-    { "name": "AIHOT 精选（中文聚合，含 X 上的一手消息）", "type": "rss", "url": "https://aihot.news/feed.xml", "watch": true }
+    { "name": "AIHOT 精选（中文聚合，含 X 上的一手消息）", "type": "rss", "url": "https://aihot.news/feed.xml", "watch": true },
+    { "name": "GitHub 热门榜", "type": "rss", "url": "https://mshibanami.github.io/GitHubTrendingRSS/daily/all.xml", "watch": true }
   ]
 }
