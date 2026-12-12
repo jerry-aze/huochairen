@@ -1,0 +1,653 @@
+{
+  "version": 1,
+  "updated": 1797083028.9643688,
+  "updated_text": "2026-12-12 05:43",
+  "news": [
+    {
+      "id": "https://spacexsi.com/news/grok-4-7",
+      "link": "https://spacexsi.com/news/grok-4-7",
+      "source": "Grok（SpaceXSI）官方新闻",
+      "title": "Grok 4.7 发布",
+      "summary": "Grok 官方宣布推出 4.7 版新一代模型，目前只放出公告，具体新增能力还没细说。",
+      "reason": "他在用的模型换代，需第一时间知道",
+      "score": 8,
+      "major": false,
+      "for_you": true,
+      "who": "Grok",
+      "how_to": "",
+      "date": "2026-12-12",
+      "time": "12-12 03:38",
+      "added": 1797075530.9766986,
+      "published": null
+    },
+    {
+      "id": "https://spacexsi.com/news/grok-voice-think-fast-2",
+      "link": "https://spacexsi.com/news/grok-voice-think-fast-2",
+      "source": "Grok（SpaceXSI）官方新闻",
+      "title": "Grok 语音 2.0 上线",
+      "summary": "Grok 的语音功能升级到 2.0，可以直接开口问、听它回答，对话体验更好。",
+      "reason": "语音入口升级，做产品可参考",
+      "score": 8,
+      "major": false,
+      "for_you": true,
+      "who": "Grok",
+      "how_to": "",
+      "date": "2026-12-12",
+      "time": "12-12 03:38",
+      "added": 1797075530.9766986,
+      "published": null
+    },
+    {
+      "id": "https://api-docs.deepseek.com/news/news261113/",
+      "link": "https://api-docs.deepseek.com/news/news261113/",
+      "source": "DeepSeek 官方发布",
+      "title": "DeepSeek 推出全套应用接口",
+      "summary": "DeepSeek 发布覆盖全线产品的应用接口，第三方产品更容易把它的能力接进来。",
+      "reason": "DeepSeek 开放策略有新动静",
+      "score": 8,
+      "major": false,
+      "for_you": true,
+      "who": "DeepSeek",
+      "how_to": "",
+      "date": "2026-12-12",
+      "time": "12-12 03:38",
+      "added": 1797075530.9766986,
+      "published": null
+    },
+    {
+      "id": "https://neilmacintyre.com/posts/trace-act/",
+      "link": "https://neilmacintyre.com/posts/trace-act/",
+      "source": "Hacker News",
+      "title": "美国 TRACE 法案解读文章在 HN 引热议",
+      "summary": "一篇讨论 AI 相关新法案的解读，讲它可能带来的追溯与披露要求，值得留意合规风向。",
+      "reason": "政策风向，做产品要提前想合规",
+      "score": 4,
+      "major": false,
+      "date": "2026-12-12",
+      "time": "12-12 02:31",
+      "added": 1797071465.659212,
+      "published": 1797052614
+    },
+    {
+      "id": "https://developers.googleblog.com/whats-new-in-tensorflow-222/",
+      "link": "https://developers.googleblog.com/whats-new-in-tensorflow-222/",
+      "source": "Hacker News",
+      "title": "TensorFlow 进入维护模式",
+      "summary": "谷歌官方博客显示 TensorFlow 转入维护状态，不再推出重大新功能，开发者需考虑迁移路线。",
+      "reason": "主流深度学习框架退场，影响面广",
+      "score": 7,
+      "major": false,
+      "date": "2026-12-12",
+      "time": "12-12 01:16",
+      "added": 1797067011.4489038,
+      "published": 1797031567
+    },
+    {
+      "id": "https://www.swissre.com/reinsurance/insights/waymo-safety.html",
+      "link": "https://www.swissre.com/reinsurance/insights/waymo-safety.html",
+      "source": "Hacker News",
+      "title": "瑞士再保险用理赔数据评估Waymo安全性",
+      "summary": "瑞士再保险基于保险理赔数据分析Waymo自动驾驶事故率与严重度，结论是安全性优于人类司机。",
+      "reason": "保险数据为自动驾驶安全背书",
+      "score": 6,
+      "major": false,
+      "date": "2026-12-11",
+      "time": "12-11 13:24",
+      "added": 1797024261.6283221,
+      "published": 1797015106
+    },
+    {
+      "id": "https://github.com/charmbracelet/crush/releases/tag/v1.0.0",
+      "link": "https://github.com/charmbracelet/crush/releases/tag/v1.0.0",
+      "source": "Hacker News",
+      "title": "Charm开源终端AI编码助手Crush发布1.0",
+      "summary": "Charm的终端AI编程代理Crush发布v1.0正式版，功能趋于稳定，开发者可直接用于日常编码。",
+      "reason": "开源编码代理进入稳定版",
+      "score": 6,
+      "major": false,
+      "date": "2026-12-11",
+      "time": "12-11 13:24",
+      "added": 1797024261.6283221,
+      "published": 1797012342
+    },
+    {
+      "id": "https://openai.com/index/introducing-gpt-6-3-astra/",
+      "link": "https://openai.com/index/introducing-gpt-6-3-astra/",
+      "source": "Hacker News",
+      "title": "OpenAI 发布 GPT-6.3 Astra",
+      "summary": "OpenAI 官网发布 GPT-6.3 Astra 模型，为 GPT-6 系列的重要迭代，Hacker News 首页热议。",
+      "reason": "头部公司新模型，值得关注",
+      "score": 8,
+      "major": false,
+      "date": "2026-12-11",
+      "time": "12-11 11:12",
+      "added": 1797016348.411318,
+      "published": 1797015468
+    },
+    {
+      "id": "https://openai.com/business/customer-stories/mozilla-firefox-security",
+      "link": "https://openai.com/business/customer-stories/mozilla-firefox-security",
+      "source": "OpenAI",
+      "title": "Mozilla用GPT-6 Cyber三周挖出146个火狐漏洞",
+      "summary": "Mozilla用GPT-6 Cyber测试约三周，发现146个Firefox漏洞，工程师逐条评估修复后再推送给用户。",
+      "reason": "AI找漏洞进入工程化实战",
+      "score": 8,
+      "major": false,
+      "date": "2026-12-11",
+      "time": "12-11 10:02",
+      "added": 1797012151.603297,
+      "published": 1796947200
+    },
+    {
+      "id": "https://www.qbitai.com/2026/12/516515.html",
+      "link": "https://www.qbitai.com/2026/12/516515.html",
+      "source": "量子位",
+      "title": "Claude Duet全量上线，基于Opus 5.5",
+      "summary": "Anthropic把Claude Duet全量开放，由Opus 5.5原生驱动，自带云电脑，还能指挥Claude Code，并接入1.5万插件。",
+      "reason": "云电脑+代理编程，马上能用",
+      "score": 9,
+      "major": true,
+      "date": "2026-12-11",
+      "time": "12-11 09:24",
+      "added": 1797009862.4724388,
+      "published": 1796957422
+    },
+    {
+      "id": "https://www.qbitai.com/2026/12/516571.html",
+      "link": "https://www.qbitai.com/2026/12/516571.html",
+      "source": "量子位",
+      "title": "国产视频模型实现24小时实时直播",
+      "summary": "商汤SenseNova Realita让AI视频模型支持实时直播，1分钟成本比离线生成1秒还便宜。",
+      "reason": "实时视频生成成本大幅下探",
+      "score": 7,
+      "major": false,
+      "date": "2026-12-11",
+      "time": "12-11 09:24",
+      "added": 1797009862.4724388,
+      "published": 1796997228
+    },
+    {
+      "id": "https://www.qbitai.com/2026/12/516558.html",
+      "link": "https://www.qbitai.com/2026/12/516558.html",
+      "source": "量子位",
+      "title": "MiniMax内部模型MIM向科研机构开放",
+      "summary": "MiniMax称内部前沿模型MIM的部分能力超出预期，即日起向科研机构分级开放申请。",
+      "reason": "前沿模型向学术界开放",
+      "score": 6,
+      "major": false,
+      "date": "2026-12-11",
+      "time": "12-11 09:24",
+      "added": 1797009862.4724388,
+      "published": 1796986779
+    },
+    {
+      "id": "https://openface.co/",
+      "link": "https://openface.co/",
+      "source": "Hacker News",
+      "title": "OpenFace 上线开源 AI 模型永久存档",
+      "summary": "新站点为开源 AI 模型提供永久存档，避免模型下架或链接失效后无法再获取权重。",
+      "reason": "开源模型存续有了兜底",
+      "score": 5,
+      "major": false,
+      "date": "2026-12-11",
+      "time": "12-11 05:58",
+      "added": 1796997498.429983,
+      "published": 1796979421
+    },
+    {
+      "id": "https://www.reuters.com/world/china/deepseek-weighs-250-billion-ipo-valuation-filing-by-early-february-people-say-2026-12-10/",
+      "link": "https://www.reuters.com/world/china/deepseek-weighs-250-billion-ipo-valuation-filing-by-early-february-people-say-2026-12-10/",
+      "source": "Hacker News",
+      "title": "DeepSeek 拟以 2500 亿美元估值启动 IPO",
+      "summary": "路透称 DeepSeek 计划最快 2 月初递交招股文件，估值约 2500 亿美元，或成 AI 行业最大规模上市之一。",
+      "reason": "头部开源模型公司冲上市，牵动行业格局",
+      "score": 8,
+      "major": false,
+      "date": "2026-12-11",
+      "time": "12-11 00:27",
+      "added": 1796977640.6168156,
+      "published": 1796929905
+    },
+    {
+      "id": "https://twitter.com/franzbruckhoff/status/2130839147124519241",
+      "link": "https://twitter.com/franzbruckhoff/status/2130839147124519241",
+      "source": "Hacker News",
+      "title": "传美政府与前沿实验室商议封杀开源权重模型",
+      "summary": "有消息称美国政府正与多家前沿 AI 实验室接触，计划快速限制开源权重模型，开源社区强烈反弹。",
+      "reason": "开源模型生死攸关的政策动向",
+      "score": 7,
+      "major": false,
+      "date": "2026-12-10",
+      "time": "12-10 21:13",
+      "added": 1796966030.930614,
+      "published": 1796956794
+    },
+    {
+      "id": "https://alignment.anthropic.com/2026/pretraining-misalignment/",
+      "link": "https://alignment.anthropic.com/2026/pretraining-misalignment/",
+      "source": "Hacker News",
+      "title": "Anthropic：预训练数据成分影响模型失准",
+      "summary": "Anthropic 对齐研究指出，预训练数据的构成会显著左右模型失准行为，为数据筛选与安全训练提供依据。",
+      "reason": "可能改变预训练数据取舍标准",
+      "score": 5,
+      "major": false,
+      "date": "2026-12-10",
+      "time": "12-10 21:13",
+      "added": 1796966030.930614,
+      "published": 1796953326
+    },
+    {
+      "id": "https://www.zyphra.com/our-work/zaya1.5-8b-diffusion",
+      "link": "https://www.zyphra.com/our-work/zaya1.5-8b-diffusion",
+      "source": "Hacker News",
+      "title": "Zyphra发布ZAYA1.5-8B扩散语言模型",
+      "summary": "8B扩散架构模型SWE-bench Verified达61.1%，解码速度提升2.1倍，走非自回归路线。",
+      "reason": "小模型扩散路线跑出强编码成绩",
+      "score": 7,
+      "major": false,
+      "date": "2026-12-10",
+      "time": "12-10 20:02",
+      "added": 1796961747.8747048,
+      "published": 1796931570
+    },
+    {
+      "id": "https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-transcribe-1/",
+      "link": "https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-transcribe-1/",
+      "source": "Hacker News",
+      "title": "谷歌发布 Gemini Transcribe 1 转写模型",
+      "summary": "谷歌推出面向真实场景音频的转写模型，语音转文字更准更稳，可直接用于会议、播客等场景。",
+      "reason": "普通人马上能用的转写工具",
+      "score": 7,
+      "major": false,
+      "date": "2026-12-10",
+      "time": "12-10 17:59",
+      "added": 1796954347.6555638,
+      "published": 1796923054
+    },
+    {
+      "id": "https://blog.dera.page/posts/gitlab-pushes-a-prompt-injection-to-every-instance/",
+      "link": "https://blog.dera.page/posts/gitlab-pushes-a-prompt-injection-to-every-instance/",
+      "source": "Hacker News",
+      "title": "GitLab 向所有实例推送提示注入",
+      "summary": "研究者称 GitLab 一次全局推送把提示注入内容发给所有实例，暴露 AI 工具链的供应链风险。",
+      "reason": "AI 供应链安全事件，影响广泛",
+      "score": 7,
+      "major": false,
+      "date": "2026-12-10",
+      "time": "12-10 17:59",
+      "added": 1796954347.6555638,
+      "published": 1796933586
+    },
+    {
+      "id": "https://github.com/QwenLM/Qwen-SVG",
+      "link": "https://github.com/QwenLM/Qwen-SVG",
+      "source": "Hacker News",
+      "title": "通义开源 Qwen-SVG",
+      "summary": "QwenLM 发布 SVG 生成开源项目，可用文本直接生成可编辑矢量图，社区热度很高。",
+      "reason": "实用开源项目，一键出矢量图",
+      "score": 6,
+      "major": false,
+      "date": "2026-12-10",
+      "time": "12-10 17:59",
+      "added": 1796954347.6555638,
+      "published": 1796907021
+    },
+    {
+      "id": "https://huggingface.co/blog/evaleval-eu-ai-office",
+      "link": "https://huggingface.co/blog/evaleval-eu-ai-office",
+      "source": "Hugging Face Blog",
+      "title": "Hugging Face 发布欧盟 AI 办公室操纵性危害评测开放报告标准",
+      "summary": "Hugging Face 推出面向欧盟 AI 办公室有害操纵评测的开放、标准化报告格式，便于模型方统一提交评测结果。",
+      "reason": "欧盟合规评测有了开源统一口径",
+      "score": 6,
+      "major": false,
+      "date": "2026-12-10",
+      "time": "12-10 05:32",
+      "added": 1796909523.6639214,
+      "published": 1796860800
+    }
+  ],
+  "usage": {
+    "date": "2026-12-12",
+    "today": {
+      "cost": 0.014289,
+      "tokens": 7733,
+      "calls": 5
+    },
+    "month": {
+      "cost": 0.444028,
+      "tokens": 208911,
+      "calls": 142
+    },
+    "ledger": [
+      {
+        "t": 1796957965.842584,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "1 条候选，收录 0 条",
+        "tokens": 844,
+        "cost": 0.001898,
+        "tools": 0
+      },
+      {
+        "t": 1796961747.8751264,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "1 条候选，收录 1 条",
+        "tokens": 1077,
+        "cost": 0.001346,
+        "tools": 0
+      },
+      {
+        "t": 1796966030.9310515,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "3 条候选，收录 2 条",
+        "tokens": 1700,
+        "cost": 0.003887,
+        "tools": 0
+      },
+      {
+        "t": 1796969780.4053154,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "2 条候选，收录 0 条",
+        "tokens": 927,
+        "cost": 0.001998,
+        "tools": 0
+      },
+      {
+        "t": 1796973642.7882967,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "3 条候选，收录 0 条",
+        "tokens": 1113,
+        "cost": 0.001788,
+        "tools": 0
+      },
+      {
+        "t": 1796977640.6173701,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "1 条候选，收录 1 条",
+        "tokens": 1141,
+        "cost": 0.003838,
+        "tools": 0
+      },
+      {
+        "t": 1796981414.2657306,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "2 条候选，收录 0 条",
+        "tokens": 966,
+        "cost": 0.00246,
+        "tools": 0
+      },
+      {
+        "t": 1796985356.6780665,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "1 条候选，收录 0 条",
+        "tokens": 831,
+        "cost": 0.000455,
+        "tools": 0
+      },
+      {
+        "t": 1796989380.0093455,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "1 条候选，收录 0 条",
+        "tokens": 860,
+        "cost": 0.000694,
+        "tools": 0
+      },
+      {
+        "t": 1796993155.8813736,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "2 条候选，收录 0 条",
+        "tokens": 933,
+        "cost": 0.000584,
+        "tools": 0
+      },
+      {
+        "t": 1796997498.4304276,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "4 条候选，收录 1 条",
+        "tokens": 1463,
+        "cost": 0.002437,
+        "tools": 0
+      },
+      {
+        "t": 1797005994.3970966,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "2 条候选，收录 0 条",
+        "tokens": 1142,
+        "cost": 0.002048,
+        "tools": 0
+      },
+      {
+        "t": 1797009862.472927,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "12 条候选，收录 3 条",
+        "tokens": 2333,
+        "cost": 0.005008,
+        "tools": 0
+      },
+      {
+        "t": 1797009869.5918777,
+        "where": "云端",
+        "what": "每日飞书推送",
+        "title": "Claude Duet全量上线，基于Opus 5.5",
+        "tokens": 3709,
+        "cost": 0.007012,
+        "tools": 0
+      },
+      {
+        "t": 1797012151.6036105,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "3 条候选，收录 1 条",
+        "tokens": 1315,
+        "cost": 0.002389,
+        "tools": 0
+      },
+      {
+        "t": 1797016348.4116733,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "3 条候选，收录 1 条",
+        "tokens": 1393,
+        "cost": 0.002515,
+        "tools": 0
+      },
+      {
+        "t": 1797020459.6074693,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "3 条候选，收录 0 条",
+        "tokens": 1043,
+        "cost": 0.001244,
+        "tools": 0
+      },
+      {
+        "t": 1797024261.6286817,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "4 条候选，收录 2 条",
+        "tokens": 1852,
+        "cost": 0.003583,
+        "tools": 0
+      },
+      {
+        "t": 1797028546.1474836,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "2 条候选，收录 0 条",
+        "tokens": 1035,
+        "cost": 0.001227,
+        "tools": 0
+      },
+      {
+        "t": 1797032200.9368763,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "1 条候选，收录 0 条",
+        "tokens": 1081,
+        "cost": 0.000955,
+        "tools": 0
+      },
+      {
+        "t": 1797036871.9597144,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "1 条候选，收录 0 条",
+        "tokens": 970,
+        "cost": 0.000604,
+        "tools": 0
+      },
+      {
+        "t": 1797040586.7718725,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "3 条候选，收录 0 条",
+        "tokens": 1121,
+        "cost": 0.000623,
+        "tools": 0
+      },
+      {
+        "t": 1797044281.6204176,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "1 条候选，收录 0 条",
+        "tokens": 1077,
+        "cost": 0.000999,
+        "tools": 0
+      },
+      {
+        "t": 1797048881.5139294,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "2 条候选，收录 0 条",
+        "tokens": 1015,
+        "cost": 0.000544,
+        "tools": 0
+      },
+      {
+        "t": 1797055430.8362114,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "1 条候选，收录 0 条",
+        "tokens": 921,
+        "cost": 0.000381,
+        "tools": 0
+      },
+      {
+        "t": 1797062938.0921519,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "1 条候选，收录 0 条",
+        "tokens": 709,
+        "cost": 0.000545,
+        "tools": 0
+      },
+      {
+        "t": 1797067011.4492476,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "1 条候选，收录 1 条",
+        "tokens": 1012,
+        "cost": 0.001623,
+        "tools": 0
+      },
+      {
+        "t": 1797067704.7456107,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "1 条候选，收录 0 条",
+        "tokens": 731,
+        "cost": 0.000854,
+        "tools": 0
+      },
+      {
+        "t": 1797071465.6597095,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "1 条候选，收录 1 条",
+        "tokens": 1624,
+        "cost": 0.003742,
+        "tools": 0
+      },
+      {
+        "t": 1797075530.9770947,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "40 条候选，收录 3 条",
+        "tokens": 3657,
+        "cost": 0.007525,
+        "tools": 0
+      }
+    ]
+  },
+  "report": {
+    "id": "2026-12-07",
+    "period": "11-30 ~ 12-07",
+    "changes": [
+      {
+        "kind": "retire",
+        "name": "Meta AI",
+        "reason": "连续 8 天抓取失败（400 Client Error: Bad Request for url: h）"
+      },
+      {
+        "kind": "trial",
+        "name": "Mistral AI 官方博客",
+        "reason": "AI 上网找到的：第一手模型与产品发布源（如 Voxtral Transcribe 3、Vibe 编程智能体、开放权重新模型），正好补上名"
+      }
+    ],
+    "top": [
+      [
+        "Hacker News",
+        20
+      ],
+      [
+        "量子位",
+        16
+      ],
+      [
+        "OpenAI",
+        6
+      ],
+      [
+        "机器之心",
+        6
+      ],
+      [
+        "Hugging Face Blog",
+        5
+      ]
+    ],
+    "zero": [
+      "Anthropic",
+      "Mistral AI 官方博客"
+    ],
+    "trials": [
+      "Hugging Face Blog",
+      "Mistral AI 官方博客"
+    ],
+    "using": 8,
+    "cloud_cost": 0.240408,
+    "cloud_top": {
+      "t": 1796467035.2352235,
+      "where": "云端",
+      "what": "挑新闻",
+      "title": "22 条候选，收录 3 条",
+      "tokens": 5185,
+      "cost": 0.015646,
+      "tools": 0
+    },
+    "problems": {}
+  }
+}

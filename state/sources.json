@@ -1,0 +1,517 @@
+{
+  "sources": [
+    {
+      "name": "OpenAI",
+      "type": "rss",
+      "url": "https://openai.com/news/rss.xml",
+      "status": "active",
+      "origin": "config",
+      "added": 1795909132.3903391,
+      "fails": 0,
+      "last_ok": 1797083025.9473162,
+      "last_err": "",
+      "picks": [
+        1796098373.568536,
+        1796146188.040496,
+        1796230659.7744586,
+        1796249183.5279055,
+        1796277772.2107036,
+        1796410793.8153808,
+        1796497038.2713506,
+        1796848869.9475307,
+        1796854315.8251739,
+        1797012151.6043243
+      ],
+      "watch": true
+    },
+    {
+      "name": "Google DeepMind",
+      "type": "rss",
+      "url": "https://deepmind.google/blog/rss.xml",
+      "status": "active",
+      "origin": "config",
+      "added": 1795909132.3903391,
+      "fails": 0,
+      "last_ok": 1797083025.9473262,
+      "last_err": "",
+      "picks": [
+        1796146188.0403833,
+        1796759156.324656
+      ],
+      "watch": true
+    },
+    {
+      "name": "Anthropic",
+      "type": "page",
+      "url": "https://www.anthropic.com/news",
+      "link_pattern": "anthropic\\.com/news/[^/]+$",
+      "status": "active",
+      "origin": "config",
+      "added": 1795909132.3903391,
+      "fails": 0,
+      "last_ok": 1797083025.9941723,
+      "last_err": "",
+      "picks": [],
+      "watch": true
+    },
+    {
+      "name": "Meta AI",
+      "type": "page",
+      "url": "https://ai.meta.com/blog/",
+      "link_pattern": "ai\\.meta\\.com/blog/[^/]+/?$",
+      "status": "retired",
+      "origin": "config",
+      "added": 1795909132.3903391,
+      "fails": 80,
+      "last_ok": null,
+      "last_err": "400 Client Error: Bad Request for url: https://ai.meta.com/blog/",
+      "picks": [],
+      "retired": 1796667599.3099182,
+      "why": "连续 8 天抓取失败（400 Client Error: Bad Request for url: h）",
+      "watch": false
+    },
+    {
+      "name": "Hacker News",
+      "type": "rss",
+      "url": "https://hnrss.org/frontpage?points=100",
+      "status": "active",
+      "origin": "config",
+      "added": 1795909132.3903391,
+      "fails": 0,
+      "last_ok": 1797083028.9463115,
+      "last_err": "HTTPSConnectionPool(host='hnrss.org', port=443): Max retries exceeded with url: /frontpage?points=100 (Caused by Connect",
+      "picks": [
+        1795987636.3885572,
+        1795987636.3886185,
+        1796007384.2247882,
+        1796007384.224878,
+        1796098373.5684574,
+        1796098373.5685134,
+        1796114173.730475,
+        1796114173.7304974,
+        1796122616.36018,
+        1796158404.047839,
+        1796240262.0717711,
+        1796266467.6938534,
+        1796326175.734511,
+        1796435145.2181916,
+        1796435145.2182496,
+        1796467035.2356343,
+        1796497038.271431,
+        1796518590.5007915,
+        1796518590.5008686,
+        1796546953.3710716,
+        1796578601.4335792,
+        1796623699.3307827,
+        1796623699.3308449,
+        1796641746.960101,
+        1796649298.3450673,
+        1796653749.3678548,
+        1796680046.0167348,
+        1796685324.8627107,
+        1796689867.7650914,
+        1796711259.6643045,
+        1796781654.8370554,
+        1796781654.8371446,
+        1796841950.4501655,
+        1796854315.8250642,
+        1796854315.8251488,
+        1796872980.5405438,
+        1796876760.6507356,
+        1796880543.481295,
+        1796880543.4814076,
+        1796880543.4814534,
+        1796954347.6568406,
+        1796954347.6569264,
+        1796954347.6569633,
+        1796961747.8761454,
+        1796966030.9320936,
+        1796966030.9322,
+        1796977640.6183655,
+        1796997498.4313855,
+        1797016348.4125571,
+        1797024261.6294448,
+        1797024261.6295342,
+        1797067011.4501734,
+        1797071465.660876
+      ],
+      "watch": false
+    },
+    {
+      "name": "机器之心",
+      "type": "rss",
+      "url": "https://wechat2rss.bestblogs.dev/feed/8d97af31b0de9e48da74558af128a4673d78c9a3.xml",
+      "status": "active",
+      "origin": "config",
+      "added": 1795909132.3903391,
+      "fails": 0,
+      "last_ok": 1797083028.9463193,
+      "last_err": "",
+      "picks": [
+        1795958159.4398046,
+        1796206361.958723,
+        1796293397.0186274,
+        1796293397.018722,
+        1796293397.0187564,
+        1796410793.8152776,
+        1796553831.804431,
+        1796726503.109668,
+        1796726503.109748,
+        1796814390.4257772,
+        1796814390.4258482
+      ],
+      "watch": false
+    },
+    {
+      "name": "量子位",
+      "type": "rss",
+      "url": "https://www.qbitai.com/feed",
+      "status": "active",
+      "origin": "config",
+      "added": 1795909132.3903391,
+      "fails": 0,
+      "last_ok": 1797083028.9463246,
+      "last_err": "HTTPSConnectionPool(host='www.qbitai.com', port=443): Max retries exceeded with url: /feed (Caused by ConnectTimeoutErro",
+      "picks": [
+        1795958159.4396951,
+        1795958159.4397714,
+        1796045176.5743642,
+        1796045176.5744805,
+        1796045176.57455,
+        1796114173.7304058,
+        1796122616.3600214,
+        1796122616.360139,
+        1796142426.0217426,
+        1796176682.4441805,
+        1796197018.7189271,
+        1796285671.7919538,
+        1796378373.4515495,
+        1796378373.4516165,
+        1796467035.2357037,
+        1796467035.2357612,
+        1796546953.371141,
+        1796623699.330873,
+        1796634153.4827573,
+        1796634153.4828496,
+        1796641746.9599862,
+        1796695892.9462469,
+        1796707315.3932061,
+        1796810596.1812305,
+        1796841950.4500642,
+        1797009862.4740927,
+        1797009862.474187,
+        1797009862.4742324
+      ],
+      "watch": false
+    },
+    {
+      "name": "Hugging Face Blog",
+      "type": "rss",
+      "url": "https://huggingface.co/blog/feed.xml",
+      "status": "trial",
+      "origin": "discovered",
+      "added": 1796098395.8242931,
+      "trial_until": 1797307995.8242931,
+      "fails": 0,
+      "last_ok": 1797083028.9463289,
+      "last_err": "",
+      "picks": [
+        1796142426.0216548,
+        1796230659.7745652,
+        1796326175.7345743,
+        1796378373.4514685,
+        1796410793.8153484,
+        1796827613.0814307,
+        1796909523.665267
+      ],
+      "why": "AI 上网找到的：第一手官方博客，聚焦开源模型与新工具发布（如 Olmicro 小模型、Granite Docling V2），正好补上现"
+    },
+    {
+      "name": "Mistral AI 官方博客",
+      "type": "rss",
+      "url": "https://mistral.ai/news/rss",
+      "status": "trial",
+      "origin": "discovered",
+      "added": 1796667606.8182747,
+      "trial_until": 1797877206.8182747,
+      "fails": 0,
+      "last_ok": 1797083028.9463336,
+      "last_err": "",
+      "picks": [],
+      "why": "AI 上网找到的：第一手模型与产品发布源（如 Voxtral Transcribe 3、Vibe 编程智能体、开放权重新模型），正好补上名"
+    },
+    {
+      "name": "谷歌 AI 官方博客",
+      "type": "rss",
+      "url": "https://blog.google/technology/ai/rss/",
+      "watch": true,
+      "status": "active",
+      "origin": "config",
+      "added": 1797075517.6802552,
+      "fails": 0,
+      "last_ok": 1797083028.946339,
+      "last_err": "",
+      "picks": []
+    },
+    {
+      "name": "DeepSeek 官方发布",
+      "type": "page",
+      "url": "https://api-docs.deepseek.com/news/news1226",
+      "link_pattern": "api-docs\\.deepseek\\.com/(zh-cn/)?news/news\\d+/?$",
+      "watch": true,
+      "status": "active",
+      "origin": "config",
+      "added": 1797075517.6802552,
+      "fails": 0,
+      "last_ok": 1797083028.9463437,
+      "last_err": "",
+      "picks": [
+        1797075530.9780805
+      ]
+    },
+    {
+      "name": "DeepSeek 公众号",
+      "type": "rss",
+      "url": "https://wechat2rss.bestblogs.dev/feed/1709da4f538d4ce4fb6d7a8ba1a5a1c297919601.xml",
+      "watch": true,
+      "status": "active",
+      "origin": "config",
+      "added": 1797075517.6802552,
+      "fails": 0,
+      "last_ok": 1797083028.9463484,
+      "last_err": "",
+      "picks": []
+    },
+    {
+      "name": "智谱公众号",
+      "type": "rss",
+      "url": "https://wechat2rss.bestblogs.dev/feed/433d2134dca54d80804daf32e8be546155be3300.xml",
+      "watch": true,
+      "status": "active",
+      "origin": "config",
+      "added": 1797075517.6802552,
+      "fails": 0,
+      "last_ok": 1797083028.946353,
+      "last_err": "",
+      "picks": []
+    },
+    {
+      "name": "腾讯混元公众号",
+      "type": "rss",
+      "url": "https://wechat2rss.bestblogs.dev/feed/306ce19a1ca590c9c2df781789e828d1acfa1356.xml",
+      "watch": true,
+      "status": "active",
+      "origin": "config",
+      "added": 1797075517.6802552,
+      "fails": 0,
+      "last_ok": 1797083028.946357,
+      "last_err": "",
+      "picks": []
+    },
+    {
+      "name": "Grok（SpaceXSI）官方新闻",
+      "type": "page",
+      "url": "https://spacexsi.com/news",
+      "link_pattern": "spacexsi\\.com/news/[^/]+/?$",
+      "watch": true,
+      "status": "active",
+      "origin": "config",
+      "added": 1797075517.6802552,
+      "fails": 0,
+      "last_ok": 1797083028.9463608,
+      "last_err": "",
+      "picks": [
+        1797075530.977901,
+        1797075530.9780464
+      ]
+    },
+    {
+      "name": "TestingCatalog（各家内测和爆料）",
+      "type": "rss",
+      "url": "https://www.testingcatalog.com/rss/",
+      "watch": true,
+      "status": "active",
+      "origin": "config",
+      "added": 1797075517.6802552,
+      "fails": 0,
+      "last_ok": 1797083028.946365,
+      "last_err": "",
+      "picks": []
+    }
+  ],
+  "week": {
+    "start": 1796667606.8194733,
+    "stats": {
+      "OpenAI": {
+        "ok": 81,
+        "fail": 0,
+        "new": 12,
+        "picks": 3
+      },
+      "Google DeepMind": {
+        "ok": 81,
+        "fail": 0,
+        "new": 4,
+        "picks": 1
+      },
+      "Anthropic": {
+        "ok": 81,
+        "fail": 0,
+        "new": 1,
+        "picks": 0
+      },
+      "Hacker News": {
+        "ok": 79,
+        "fail": 2,
+        "new": 165,
+        "picks": 27
+      },
+      "机器之心": {
+        "ok": 81,
+        "fail": 0,
+        "new": 6,
+        "picks": 4
+      },
+      "量子位": {
+        "ok": 80,
+        "fail": 1,
+        "new": 40,
+        "picks": 7
+      },
+      "Hugging Face Blog": {
+        "ok": 81,
+        "fail": 0,
+        "new": 13,
+        "picks": 2
+      },
+      "Mistral AI 官方博客": {
+        "ok": 81,
+        "fail": 0,
+        "new": 0,
+        "picks": 0
+      },
+      "谷歌 AI 官方博客": {
+        "ok": 3,
+        "fail": 0,
+        "new": 20,
+        "picks": 0
+      },
+      "DeepSeek 官方发布": {
+        "ok": 3,
+        "fail": 0,
+        "new": 20,
+        "picks": 1
+      },
+      "DeepSeek 公众号": {
+        "ok": 3,
+        "fail": 0,
+        "new": 10,
+        "picks": 0
+      },
+      "智谱公众号": {
+        "ok": 3,
+        "fail": 0,
+        "new": 10,
+        "picks": 0
+      },
+      "腾讯混元公众号": {
+        "ok": 3,
+        "fail": 0,
+        "new": 10,
+        "picks": 0
+      },
+      "Grok（SpaceXSI）官方新闻": {
+        "ok": 3,
+        "fail": 0,
+        "new": 20,
+        "picks": 2
+      },
+      "TestingCatalog（各家内测和爆料）": {
+        "ok": 3,
+        "fail": 0,
+        "new": 30,
+        "picks": 0
+      }
+    },
+    "domains": {
+      "cohere.com": 1,
+      "openwall.com": 1,
+      "orca.security": 1,
+      "mrbruh.com": 1,
+      "claude.com": 2,
+      "weightspacelabs.ai": 1,
+      "aisi.gov.uk": 1,
+      "radar.cloudflare.com": 1,
+      "sec.cloudapps.cisco.com": 1,
+      "fortiguard.com": 1,
+      "blog.google": 1,
+      "blog.dera.page": 1,
+      "zyphra.com": 1,
+      "alignment.anthropic.com": 1,
+      "reuters.com": 1,
+      "openface.co": 1,
+      "swissre.com": 1,
+      "developers.googleblog.com": 1,
+      "neilmacintyre.com": 1
+    }
+  },
+  "last_weekly": "2026-12-07",
+  "last_report": {
+    "id": "2026-12-07",
+    "period": "11-30 ~ 12-07",
+    "changes": [
+      {
+        "kind": "retire",
+        "name": "Meta AI",
+        "reason": "连续 8 天抓取失败（400 Client Error: Bad Request for url: h）"
+      },
+      {
+        "kind": "trial",
+        "name": "Mistral AI 官方博客",
+        "reason": "AI 上网找到的：第一手模型与产品发布源（如 Voxtral Transcribe 3、Vibe 编程智能体、开放权重新模型），正好补上名"
+      }
+    ],
+    "top": [
+      [
+        "Hacker News",
+        20
+      ],
+      [
+        "量子位",
+        16
+      ],
+      [
+        "OpenAI",
+        6
+      ],
+      [
+        "机器之心",
+        6
+      ],
+      [
+        "Hugging Face Blog",
+        5
+      ]
+    ],
+    "zero": [
+      "Anthropic",
+      "Mistral AI 官方博客"
+    ],
+    "trials": [
+      "Hugging Face Blog",
+      "Mistral AI 官方博客"
+    ],
+    "using": 8,
+    "cloud_cost": 0.240408,
+    "cloud_top": {
+      "t": 1796467035.2352235,
+      "where": "云端",
+      "what": "挑新闻",
+      "title": "22 条候选，收录 3 条",
+      "tokens": 5185,
+      "cost": 0.015646,
+      "tools": 0
+    },
+    "problems": {}
+  }
+}
