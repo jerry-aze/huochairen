@@ -1,5 +1,9 @@
 {
-  "model": "deepseek-flash",
+  "model": "deepseek-v4-pro",
+  "model_prices": {
+    "deepseek-flash":  { "hit": 0.02, "miss": 1.0, "out": 4.0 },
+    "deepseek-v4-pro": { "hit": 0.16, "miss": 4.7, "out": 14.1 }
+  },
   "base_url": "https://api.deepseek.com",
 
   "news_url": "https://raw.githubusercontent.com/jerry-aze/huochairen/news-data/news.json",

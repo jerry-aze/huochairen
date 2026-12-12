@@ -33,6 +33,7 @@ from core import load_json, log, save_json, today_str  # noqa: E402
 
 NEWS_FILE = Path(os.environ.get("NEWS_FILE") or (HERE / "data" / "news.json"))
 SEEN_FILE = core.DATA_DIR / "seen.json"              # 看过的文章链接（避免重复总结、重复花钱）
+CFG_NOW = [{}]          # 这次运行的设置（把正在用的模型写进 news.json）
 FORMAT_VERSION = 1      # news.json 的格式版本；桌面火柴人靠它判断读不读得懂
 MAX_PER_DAY = 15        # 保险丝：一天最多收录多少条，防止某个源突然刷屏
 MAX_PER_RUN = 3         # 保险丝：每次最多收录几条
@@ -174,17 +175,83 @@ def save_news(news, report=None):
         "news": news,
         "usage": usage_block(),
         "report": report,          # 最近一次的信息源周报（桌面火柴人会弹卡片）
+        "model": CFG_NOW[0].get("model"),   # 云端正在用的模型：桌面的深入浅出也跟着用
     })
+
+
+# ------------------------------------------------------------------ 永远用最好的模型
+SKIP_MODEL_WORDS = ("vision", "ocr", "embed", "exp", "audio", "image", "tts", "speech")   # 专用模型，不拿来写字
+
+
+def model_rank(name):
+    """模型好坏的粗排：先比版本号（v5 > v4.1 > v4），再比档次（pro/max/ultra > 普通 > flash/lite/mini）。"""
+    n = name.lower()
+    m = re.search(r"v(\d+(?:\.\d+)?)", n)
+    ver = float(m.group(1)) if m else 0.0
+    tier = 2 if any(w in n for w in ("pro", "max", "ultra")) else 0 if any(w in n for w in ("flash", "lite", "mini", "small")) else 1
+    return (ver, tier)
+
+
+def try_model(cfg, key, name):
+    """用新模型试一次（要求返回 JSON，和挑新闻的用法一样）。能用返回 True。"""
+    from openai import OpenAI
+    try:
+        client = OpenAI(api_key=key, base_url=cfg["base_url"], timeout=60)
+        resp = client.chat.completions.create(
+            model=name, messages=[{"role": "user", "content": '只输出 JSON：{"ok": true}'}],
+            response_format={"type": "json_object"}, max_tokens=50)
+        return '"ok"' in (resp.choices[0].message.content or "")
+    except Exception as ex:
+        log("试用模型 {} 失败：{}".format(name, ex))
+        return False
+
+
+def maybe_upgrade_model(cfg, key, reg):
+    """每天问一次 DeepSeek 有哪些模型；有比现在更好的，试用通过就换上（桌面会弹卡片告诉你）。"""
+    st = reg.setdefault("model", {})
+    if not key or st.get("checked") == today_str():
+        return
+    st["checked"] = today_str()
+    from openai import OpenAI
+    try:
+        ids = sorted(m.id for m in OpenAI(api_key=key, base_url=cfg["base_url"], timeout=30).models.list().data)
+    except Exception as ex:
+        log("查 DeepSeek 模型列表失败：{}".format(ex))
+        return
+    st["available"] = ids
+    cur = cfg["model"]
+    better = sorted((i for i in ids if not any(w in i.lower() for w in SKIP_MODEL_WORDS) and i != st.get("reverted")
+                     and model_rank(i) > model_rank(cur)), key=model_rank, reverse=True)
+    for cand in better:
+        if try_model(cfg, key, cand):
+            st.update({"previous": cur, "current": cand, "since": time.time()})
+            cfg["model"] = cand
+            log("换上了更好的模型：{} → {}".format(cur, cand))
+            return
+    log("DeepSeek 现有模型：{}；现在用的 {} 已经是最好的".format("、".join(ids), cur))
+
+
+def maybe_revert_model(cfg, reg, err):
+    """刚换上的模型（3 天内）挑新闻出错，就退回原来的。"""
+    st = reg.get("model") or {}
+    if st.get("previous") and time.time() - st.get("since", 0) < 3 * 86400:
+        log("新模型 {} 出错（{}），退回 {}".format(st.get("current"), str(err)[:60], st["previous"]))
+        st.update({"current": st["previous"], "previous": None, "reverted": cfg["model"], "since": time.time()})
+        cfg["model"] = st["current"]
 
 
 # ------------------------------------------------------------------ 主流程
 def main():
     core.LOG_FILE = Path(tempfile.mkdtemp()) / "log.txt"   # 日志只看 Actions 页面，不存进新闻文件
     cfg = core.load_config()
+    CFG_NOW[0] = cfg
     key = core.get_api_key()
     days = max(1, min(int(cfg.get("history_days", 3)), 7))
     news = keep_recent(load_news(), days)
     reg = evolve.load_registry(cfg)
+    st = reg.get("model") or {}
+    if st.get("current") and model_rank(st["current"]) >= model_rank(cfg["model"]):
+        cfg["model"] = st["current"]       # 云端自己换上的模型比 config 里写的好，就用它
     try:
         return run(cfg, key, news, reg)
     finally:
@@ -225,7 +292,8 @@ def run(cfg, key, news, reg):
         seen_list.extend(x["id"] for x in new)
         save_json(SEEN_FILE, seen_list[-5000:])
 
-    # 2) DeepSeek 挑选、打分（失败就不记「看过」，下次重试）
+    # 2) 先看看有没有更好的模型（每天一次），再让 DeepSeek 挑选、打分（失败就不记「看过」，下次重试）
+    maybe_upgrade_model(cfg, key, reg)
     room = MAX_PER_DAY - sum(1 for n in news if n.get("date") == today_str())
     max_n = max(0, min(MAX_PER_RUN, room))       # 普通新闻的名额；盯的公司的动向不受它限制
     if cands:
@@ -246,6 +314,7 @@ def run(cfg, key, news, reg):
                     "[{}分] {}".format(n["score"], n["title"]) for n in picks) or "没有值得推的"))
             except Exception as ex:
                 log("挑新闻失败（下次重试）：{}".format(ex))
+                maybe_revert_model(cfg, reg, ex)
                 evolve.note_problem(reg, "挑新闻失败", ex)
     else:
         mark_seen()

@@ -123,8 +123,20 @@ def clean_text(s, limit=400):
 
 
 # ------------------------------------------------------------------ Token 用量统计
-# deepseek-flash 价格（元 / 百万 tokens，闲时），高峰时段 ×2。可在 config.json 里用 "price" 覆盖
+# 价格（元 / 百万 tokens，闲时），高峰时段 ×2。每个模型的价格在 config.json 的 model_prices 里
 DEFAULT_PRICE = {"hit": 0.02, "miss": 1.0, "out": 4.0, "peak_multiplier": 2.0}
+
+
+def model_price(cfg):
+    """当前模型的价格。不认识的新模型（自动换上的）先按已知最贵的算：宁可多算，不会悄悄超支。"""
+    table = cfg.get("model_prices") or {}
+    p = table.get(cfg.get("model", ""))
+    if not p and table:
+        p = max(table.values(), key=lambda x: x.get("out", 0))
+    price = dict(DEFAULT_PRICE)
+    price.update(p or {})
+    price.update(cfg.get("price") or {})
+    return price
 
 
 def is_peak_beijing():
@@ -147,8 +159,7 @@ def record_usage(cfg, usage):
     miss = getattr(usage, "prompt_cache_miss_tokens", None)
     if miss is None:
         miss = extra.get("prompt_cache_miss_tokens", prompt - hit)
-    price = dict(DEFAULT_PRICE)
-    price.update(cfg.get("price") or {})
+    price = model_price(cfg)
     mult = price["peak_multiplier"] if is_peak_beijing() else 1.0
     cost = (hit * price["hit"] + miss * price["miss"] + out * price["out"]) / 1e6 * mult
 

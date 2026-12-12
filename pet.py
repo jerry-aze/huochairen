@@ -37,6 +37,7 @@ from core import (
 NEWS_CACHE = DATA_DIR / "news_cache.json"   # 上次从云端下载的新闻（断网时先用它）
 SHOWN_FILE = DATA_DIR / "shown.json"        # 已经弹给你看过的新闻链接
 REPORT_SEEN = DATA_DIR / "report_seen.txt"  # 看过的最近一份周报
+MODEL_SEEN = DATA_DIR / "model_seen.txt"    # 上次知道的云端模型（换了就告诉你）
 GH_TOKEN_FILE = DATA_DIR / "github_token.txt"   # 叫醒云端用的 GitHub 钥匙（只能运行本仓库的 Actions），只存在这台电脑上
 WAKE_AFTER = 60 * 60        # 云端超过 1 小时没更新，就叫醒它
 WAKE_EVERY = 60 * 60        # 叫醒之后至少隔 1 小时再叫，别催太勤
@@ -806,6 +807,23 @@ class Pet(QWidget):
                 and self.report_seen() != r["id"]):
             self.show_report()
 
+    def follow_cloud_model(self):
+        """云端换上了更好的模型，桌面（深入浅出）也跟着用，并告诉你一声。"""
+        m = (load_json(NEWS_CACHE, {}) or {}).get("model")
+        if not m:
+            return
+        self.cfg["model"] = m
+        try:
+            old = MODEL_SEEN.read_text(encoding="utf-8").strip()
+        except Exception:
+            old = ""
+        if old != m:
+            MODEL_SEEN.write_text(m, encoding="utf-8")
+            if old:
+                log("模型换了：{} → {}".format(old, m))
+                self.bubble.show_message("火柴人换上了更好的模型：{}（原来是 {}）。挑新闻和深入浅出都用它，不用你做什么。"
+                                         .format(m, old), header="🧠 换模型了", ms=20000)
+
     def report_seen(self):
         try:
             return REPORT_SEEN.read_text(encoding="utf-8").strip()
@@ -857,6 +875,7 @@ class Pet(QWidget):
             self.last_ok = time.time()
             self.news, self.updated, self.cloud_usage = news, updated, usage
             self.report = report or self.report
+            self.follow_cloud_model()
             self.maybe_wake()
             if self.first_sync:
                 self.first_sync = False
