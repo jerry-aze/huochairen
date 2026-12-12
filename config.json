@@ -7,16 +7,10 @@
   "bubble_seconds": 40,
   "history_days": 3,
 
-  "cloud_daily_limit": 1,
-  "cloud_push_hour": 9,
-  "feishu_with_explain": true,
-  "feishu_explain_chars": 250,
-  "feishu_skip_domains": ["mp.weixin.qq.com", "weixin.qq.com"],
-
   "explain_keep_days": 30,
   "daily_budget_yuan": 2.0,
 
-  "interests": "值得推：会改变大家怎么用 AI 的事——主要公司发布新模型、新产品或重大更新；AI 能力上的明显突破；重要的开源项目；影响行业的政策和安全事件；普通人能直接用上的新工具。不值得推：小额融资、人事变动、营销软文、跑分刷榜、小版本更新、观点口水战、同一件事的重复报道、标题党。",
+  "interests": "我做 AI 产品，不写代码。按这个先后看新闻：1. 工作用（最重要）：各家 AI 公司的新产品、新功能、重大更新（模型变强了要说清楚能做什么新事）；AI 产品的商业动态（定价、用户量、收入、收购、重要合作）；Agent 和 AI 应用的新形态、行业趋势；值得借鉴的产品设计。2. 自己用：普通人能直接上手的新工具、新玩法、实用技巧。3. 了解大势：真正改变行业格局的大事、重要政策和监管、大公司的战略变化。不推：纯技术和学术研究（论文、算法、跑分、底层工程、硬件驱动、加密、基础设施细节），除非它直接改变了 AI 产品能做什么；小额融资、人事变动、营销软文、观点口水战、标题党、同一件事的重复报道。",
 
   "sources": [
     { "name": "OpenAI", "type": "rss", "url": "https://openai.com/news/rss.xml" },

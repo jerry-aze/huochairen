@@ -8,13 +8,10 @@
   2. DeepSeek 挑出值得知道的、去重、写中文摘要、打「重要程度」分 —— token 只在这里花一遍
   3. 结果写进 news.json（只留最近 3 天，自动补新删旧）。workflow 会把它存到仓库的 news-data 分支，
      桌面火柴人直接下载这个文件，自己不再抓、不再花 token
-  4. 每天早上（config 里的 cloud_push_hour 点以后）从最近 24 小时里挑最重要的 1 条，带精简讲解推到飞书
-  5. 每周一早上：信息源体检、淘汰、发现新源，把周报推到飞书（详见 evolve.py）
+  4. 每周一早上：信息源体检、淘汰、发现新源，写周报（桌面火柴人弹卡片，详见 evolve.py）
 
 需要的 GitHub Secrets（仓库 Settings → Secrets and variables → Actions）：
   DEEPSEEK_API_KEY   DeepSeek 的 Key
-  FEISHU_WEBHOOK     飞书群机器人的 webhook 地址
-  FEISHU_SECRET      飞书机器人的签名密钥（没开签名校验就不用填）
 """
 
 import json
@@ -36,27 +33,30 @@ from core import load_json, log, save_json, today_str  # noqa: E402
 
 NEWS_FILE = Path(os.environ.get("NEWS_FILE") or (HERE / "data" / "news.json"))
 SEEN_FILE = core.DATA_DIR / "seen.json"              # 看过的文章链接（避免重复总结、重复花钱）
-PUSHED_FILE = core.DATA_DIR / "feishu_pushed.json"   # 推过飞书的新闻链接
 FORMAT_VERSION = 1      # news.json 的格式版本；桌面火柴人靠它判断读不读得懂
 MAX_PER_DAY = 15        # 保险丝：一天最多收录多少条，防止某个源突然刷屏
 MAX_PER_RUN = 3         # 保险丝：每次最多收录几条
 
 
 # ------------------------------------------------------------------ AI 挑选和打分
-PROMPT = """你是一个 AI 新闻编辑，帮用户挑出值得知道的 AI 新闻。
+PROMPT = """你是一个 AI 新闻编辑，帮一位用户挑出对他有用的 AI 新闻。他做 AI 产品，不写代码。
 
-用户的标准：
+他的标准：
 {interests}
 
 最近几天已经收录过的新闻（同一件事不要再选，除非有重大新进展）：
 {already}
 
 请你：
-1. 从下面的新条目里，只挑真正值得知道的，最多 {max_n} 条。没有值得推的就返回空列表，宁缺毋滥。
+1. 从下面的新条目里，只挑对他真正有用的，最多 {max_n} 条。判断标准不是「技术上重不重要」，而是「对他有没有用」。
+   纯技术和学术研究（论文、算法、跑分、底层工程、硬件、加密、基础设施细节）一律不选，除非它直接改变了 AI 产品能做什么。
+   没有合适的就返回空列表，宁缺毋滥。
 2. 同一件事被多个来源报道时只留一条，优先保留官方来源。
 3. 每条写：中文标题（不超过 30 字）、一句话中文摘要（不超过 70 字）、一句很短的推荐理由（不超过 20 字）。
-4. 每条打一个重要程度分 score（1-10 的整数）：
-   10 = 行业格局级大事；7-9 = 重要发布、明显突破、影响很多人的事；4-6 = 值得一看；1-3 = 可看可不看。
+   标题和摘要用大白话，写给不懂技术的人看：不用术语，不堆数字和参数；说清楚这是什么、能用来做什么。
+   推荐理由写「这对他有什么用」，比如「竞品新功能，做产品可参考」「马上能用的新工具」「行业格局在变」。
+4. 每条按「对他的价值」打分 score（1-10 的整数）：
+   10 = 行业格局级大事；7-9 = 做 AI 产品必须知道的发布、功能、商业动态；4-6 = 值得一看；1-3 = 可看可不看。
    特别重大的另外标 "major": true。
 
 只输出 JSON，格式如下：
@@ -148,65 +148,6 @@ def save_news(news, report=None):
     })
 
 
-def feishu_ready():
-    """把 webhook 写进临时文件夹（不会存进 news-data 分支）。没设置就返回 False。"""
-    webhook = os.environ.get("FEISHU_WEBHOOK", "").strip()
-    if not webhook:
-        return False
-    if not str(core.FEISHU_FILE).startswith(tempfile.gettempdir()):
-        core.FEISHU_FILE = Path(tempfile.mkdtemp()) / "feishu.json"
-    save_json(core.FEISHU_FILE, {"webhook": webhook, "secret": os.environ.get("FEISHU_SECRET", "").strip()})
-    return True
-
-
-def send_report(report):
-    if not feishu_ready():
-        return
-    lines = [[{"tag": "text", "text": t or " "}] for t in evolve.report_lines(report)]
-    core._feishu_post(core.feishu_conf(), "🧬 火柴人周报 · {}".format(report["period"]), lines)
-
-
-# ------------------------------------------------------------------ 每天推一条到飞书
-def maybe_push_daily(cfg, news):
-    if not os.environ.get("FEISHU_WEBHOOK", "").strip():
-        log("没设置 FEISHU_WEBHOOK，跳过飞书推送")
-        return
-    # 不管是定时、手动还是桌面火柴人叫醒的，都要到点（默认早上 9 点）以后才推，免得半夜推
-    if datetime.now().hour < int(cfg.get("cloud_push_hour", 9)):
-        return
-    limit = int(cfg.get("cloud_daily_limit", 1))
-    left = limit - core.feishu_sent_today()
-    if left <= 0:
-        return
-
-    pushed = load_json(PUSHED_FILE, [])
-    since = time.time() - 24 * 3600
-    cands = [n for n in news if n.get("added", 0) >= since and n["link"] not in pushed]
-    cands.sort(key=lambda n: (-n.get("score", 0), not n.get("major")))
-    picks = []
-    for n in cands:
-        if len(picks) >= left:
-            break
-        ok, why = core.link_ok_for_feishu(cfg, n["link"])
-        if ok:
-            picks.append(n)
-        else:
-            log("飞书跳过：{}（{}）".format(n["title"], why))
-    if not picks:
-        log("最近 24 小时还没有能推到飞书的新闻，下次再看")
-        return
-
-    feishu_ready()
-    with core.track("每日飞书推送", picks[0]["title"]) as t:
-        explains = core.explains_for_feishu(cfg, picks)
-    log("写精简讲解：" + t.text())
-    if not core.send_feishu(picks, title="🤖 今日 AI 新闻", explains=explains):
-        raise RuntimeError("飞书没接收（下次运行再试）")
-    core.add_feishu_sent(len(picks))
-    save_json(PUSHED_FILE, (pushed + [n["link"] for n in picks])[-300:])
-    log("已推送到飞书：" + "；".join(n["title"] for n in picks))
-
-
 # ------------------------------------------------------------------ 主流程
 def main():
     core.LOG_FILE = Path(tempfile.mkdtemp()) / "log.txt"   # 日志只看 Actions 页面，不存进新闻文件
@@ -280,22 +221,14 @@ def run(cfg, key, news, reg):
         mark_seen()
     save_news(news, report)
 
-    # 3) 到点了就推飞书
-    try:
-        maybe_push_daily(cfg, news)
-    except Exception as ex:
-        log("飞书推送出错：{}".format(ex))
-        evolve.note_problem(reg, "每日飞书推送失败", ex)
-
-    # 4) 每周一：信息源进化 + 周报
+    # 3) 每周一：信息源进化 + 周报
     if evolve.weekly_due(reg):
         try:
             report = evolve.run_weekly(cfg, reg, key, news)
-            send_report(report)
         except Exception as ex:
             log("每周信息源维护出错：{}".format(ex))
             evolve.note_problem(reg, "每周信息源维护出错", ex)
-    save_news(news, report)          # 再存一次，把推飞书、周报花的钱也记进去
+    save_news(news, report)          # 再存一次，把周报花的钱也记进去
     log("今天云端共花费约 ¥{:.4f}".format(core.usage_summary()[0]["cost"]))
     return 0
 

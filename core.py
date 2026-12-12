@@ -3,14 +3,11 @@
 """
 火柴人 · 公共部分（桌面火柴人 pet.py 和云端大脑 cloud_push.py 都用这里的代码）
 - 读写设置、记录 DeepSeek 用量和花费
-- 推送飞书
 - 深入浅出（读原文、上网查资料、写讲解）
 这里没有任何界面代码，云端不用装 PyQt6 也能直接用。
 """
 
-import base64
 import hashlib
-import hmac
 import json
 import os
 import re
@@ -31,9 +28,7 @@ SEEN_FILE = DATA_DIR / "seen.json"
 KEY_FILE = DATA_DIR / "api_key.txt"
 HISTORY_FILE = DATA_DIR / "history.json"
 LOG_FILE = DATA_DIR / "log.txt"
-FEISHU_FILE = DATA_DIR / "feishu.json"
 USAGE_FILE = DATA_DIR / "usage.json"
-FEISHU_COUNT_FILE = DATA_DIR / "feishu_count.json"
 EXPLAIN_DIR = APP_DIR / "深入浅出"              # 讲解文章存在项目文件夹里，方便找
 EXPLAIN_INDEX = DATA_DIR / "explain_index.json"  # 记录 新闻链接 → 文件名
 OLD_EXPLAIN_DIR = DATA_DIR / "explain"           # 旧版位置（会自动搬走）
@@ -281,260 +276,6 @@ def check_daily_budget(cfg):
             raise RuntimeError("今天已花 ¥{:.2f}，到了每日上限 ¥{:.2f}，明天再继续".format(spent, cap))
 
 
-# ------------------------------------------------------------------ 飞书推送
-def feishu_conf():
-    c = load_json(FEISHU_FILE, {})
-    return c if c.get("webhook") else None
-
-
-def feishu_sent_today():
-    return load_json(FEISHU_COUNT_FILE, {}).get(today_str(), 0)
-
-
-def add_feishu_sent(n):
-    data = {today_str(): feishu_sent_today() + n}   # 只留今天的计数
-    save_json(FEISHU_COUNT_FILE, data)
-
-
-# 飞书里打不开的链接：这些网站在飞书内置浏览器里会被拦（比如公众号文章要求「在微信客户端打开」）
-DEFAULT_FEISHU_SKIP = ["mp.weixin.qq.com", "weixin.qq.com"]
-BLOCK_MARKERS = ["请在微信客户端打开", "环境异常", "访问过于频繁", "Just a moment...", "Access denied",
-                 "Attention Required", "verify you are human"]
-
-
-SHORT_FILE = DATA_DIR / "explain_short.json"   # 精简版缓存：{新闻链接: 文字}
-
-SHORT_PROMPT = """你是一个擅长「深入浅出」的讲解者。请把下面这条 AI 新闻浓缩成一段 {n} 字左右的中文讲解，让人读完就懂：
-- 用一个生活化的场景或比喻开头，然后一句话点明这件事的本质，最后说为什么值得关注。
-- 用"你"称呼读者，口语化，不说教。
-- 只写一到两段纯文字：不要标题、不要列表、不要 Markdown 符号。
-- 诚实：具体数字只能来自下面的材料，材料里没有的不要编。
-
-新闻标题：{title}
-来源：{source}
-摘要：{summary}
-
-材料（可能是原文节选，也可能是已经写好的长篇讲解）：
-{material}"""
-
-
-def short_explain(cfg, item, key, progress=None):
-    """深入浅出精简版（默认约 250 字）。有全文讲解就从全文压缩，没有就直接看原文写；写过的存起来不重复花钱。"""
-    cache = load_json(SHORT_FILE, {})
-    if item["link"] in cache:
-        return cache[item["link"]], 0.0
-    from openai import OpenAI
-    check_daily_budget(cfg)
-    say = progress or (lambda t: None)
-    full = explain_cache_path(item)
-    if full.exists():
-        material = full.read_text(encoding="utf-8")[:8000]
-    else:
-        say("读原文")
-        material = fetch_article_text(item["link"], limit=6000) or "（原文没抓到，只能根据标题和摘要讲你能确定的部分）"
-    say("写精简版")
-    n = int(cfg.get("feishu_explain_chars", 250))
-    prompt = SHORT_PROMPT.format(n=n, title=item["title"], source=item.get("source", ""),
-                                 summary=item.get("summary", ""), material=material)
-    client = OpenAI(api_key=key, base_url=cfg["base_url"], timeout=120)
-    resp = client.chat.completions.create(model=cfg["model"], messages=[{"role": "user", "content": prompt}])
-    cost = 0.0
-    try:
-        cost = record_usage(cfg, getattr(resp, "usage", None))
-    except Exception as ex:
-        log("记录用量失败：{}".format(ex))
-    text = (resp.choices[0].message.content or "").strip()
-    text = re.sub(r"[#*`>]+", "", text).strip()
-    if text:
-        cache = load_json(SHORT_FILE, {})
-        cache[item["link"]] = text
-        if len(cache) > 300:                       # 只留最近 300 条
-            cache = dict(list(cache.items())[-300:])
-        save_json(SHORT_FILE, cache)
-    return text, cost
-
-
-def explains_for_feishu(cfg, items, progress=None, full=False):
-    """推飞书前准备深入浅出：默认是精简版；full=True 时是完整讲解。写不出来就不附，新闻照推。"""
-    if not cfg.get("feishu_with_explain", True) and not full:
-        return {}
-    key = get_api_key()
-    if not key:
-        return {}
-    out = {}
-    for n in items:
-        try:
-            if full:
-                text, cost = explain_news(cfg, n, key, progress=progress)
-            else:
-                text, cost = short_explain(cfg, n, key, progress=progress)
-            if text:
-                out[n["link"]] = text
-                log("飞书附带深入浅出{}：{}（约 ¥{:.4f}）".format("全文" if full else "精简版", n.get("title", ""), cost))
-        except Exception as ex:
-            log("飞书附带深入浅出失败（新闻照推）：{}".format(ex))
-    return out
-
-
-def link_ok_for_feishu(cfg, link):
-    """推到飞书前先试着打开一次链接：打不开、要验证、或是飞书里打不开的网站，都不推。"""
-    from urllib.parse import urlparse
-    skip = cfg.get("feishu_skip_domains", DEFAULT_FEISHU_SKIP)
-
-    def blocked(url):
-        host = (urlparse(url).hostname or "").lower()
-        return any(host == d or host.endswith("." + d) for d in skip)
-
-    if not link or blocked(link):
-        return False, "飞书里打不开这个网站"
-    try:
-        r = requests.get(link, headers=UA, timeout=12, allow_redirects=True)
-        if r.status_code >= 400:
-            return False, "链接打不开（{}）".format(r.status_code)
-        if blocked(r.url):
-            return False, "跳转到了飞书里打不开的网站"
-        head = r.text[:20000]
-        for mk in BLOCK_MARKERS:
-            if mk in head:
-                return False, "网页需要验证或要求在别的 App 打开"
-        return True, ""
-    except requests.exceptions.Timeout:
-        return True, ""          # 只是网站慢，飞书里一般能打开，照常推
-    except Exception as ex:
-        return False, "链接打不开（{}）".format(type(ex).__name__)
-
-
-def md_to_post_lines(md, max_chars=6000):
-    """把深入浅出的 Markdown 转成飞书富文本的行：标题加粗、链接可点、去掉 Markdown 符号。"""
-    # 只去掉最末尾那段「来源 · 原文链接 · 生成时间」小字；文章中间的分隔线要保留
-    head, sep, tail = md.rpartition("\n---\n")
-    if sep and tail.strip().startswith("*来源"):
-        md = head
-    md = md.strip()
-    if len(md) > max_chars:
-        md = md[:max_chars].rsplit("\n", 1)[0] + "\n……（篇幅太长，后面省略了）"
-    out, blank = [], False
-    for raw in md.splitlines():
-        line = raw.strip()
-        if not line:
-            if not blank and out:
-                out.append([{"tag": "text", "text": " "}])
-            blank = True
-            continue
-        blank = False
-        if re.fullmatch(r"[-*_]{3,}", line):       # 文章里的分隔线
-            out.append([{"tag": "text", "text": "────────"}])
-            continue
-        bold = line.startswith("#")
-        line = re.sub(r"^#+\s*", "", line)
-        line = re.sub(r"^[-*]\s+", "• ", line)
-        line = line.replace("**", "").replace("__", "")
-        segs, pos = [], 0
-        for m in re.finditer(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", line):
-            if m.start() > pos:
-                segs.append({"tag": "text", "text": line[pos:m.start()]})
-            segs.append({"tag": "a", "text": m.group(1), "href": m.group(2)})
-            pos = m.end()
-        if pos < len(line):
-            segs.append({"tag": "text", "text": line[pos:]})
-        if bold:                     # 飞书群机器人不支持加粗参数，标题用【】标出来
-            segs = [{"tag": "text", "text": "【"}] + segs + [{"tag": "text", "text": "】"}]
-        segs = [sg for sg in segs if sg.get("text")]
-        out.append(segs or [{"tag": "text", "text": " "}])
-    return out
-
-
-def _feishu_post(c, title, lines):
-    """发一条飞书富文本消息，成功返回 True。"""
-    body = {"msg_type": "post", "content": {"post": {"zh_cn": {"title": title, "content": lines}}}}
-    secret = (c.get("secret") or "").strip()
-    if secret:
-        ts = str(int(time.time()))
-        sign = base64.b64encode(hmac.new("{}\n{}".format(ts, secret).encode("utf-8"),
-                                        digestmod=hashlib.sha256).digest()).decode()
-        body["timestamp"], body["sign"] = ts, sign
-    try:
-        r = requests.post(c["webhook"].strip(), json=body, timeout=15)
-        data = r.json()
-        ok = data.get("code", data.get("StatusCode", -1)) == 0
-        log("飞书推送{}：{}".format("成功" if ok else "失败", title if ok else data))
-        return ok
-    except Exception as ex:
-        log("飞书推送失败：{}".format(ex))
-        return False
-
-
-def split_lines(lines, max_bytes=9000):
-    """把很多行按大小切成几段，尽量在空行（段落之间）断开。"""
-    chunks, cur, size = [], [], 0
-    for ln in lines:
-        b = len(json.dumps(ln, ensure_ascii=False).encode("utf-8"))
-        is_gap = all(sg.get("text", "").strip() == "" for sg in ln)
-        if cur and size + b > max_bytes:
-            chunks.append(cur)
-            cur, size = [], 0
-            if is_gap:
-                continue
-        cur.append(ln)
-        size += b
-    if cur:
-        chunks.append(cur)
-    # 去掉每段开头结尾的空行
-    clean = []
-    for ch in chunks:
-        while ch and all(sg.get("text", "").strip() == "" for sg in ch[0]):
-            ch = ch[1:]
-        while ch and all(sg.get("text", "").strip() == "" for sg in ch[-1]):
-            ch = ch[:-1]
-        if ch:
-            clean.append(ch)
-    return clean
-
-
-def send_feishu(news, title=None, explains=None):
-    """推到飞书（默认）：一条消息里放新闻标题、摘要，以及深入浅出精简版。成功返回 True。"""
-    c = feishu_conf()
-    if not c:
-        return False
-    explains = explains or {}
-    lines = []
-    for i, n in enumerate(news, 1):
-        label = n["title"] if len(news) == 1 else "{}. {}".format(i, n["title"])
-        lines.append([{"tag": "a", "text": label, "href": n["link"]}])
-        desc = n.get("summary") or ""
-        lines.append([{"tag": "text", "text": "{}（{}）".format(desc, n["source"]) if desc else "（{}）".format(n["source"])}])
-        ex = explains.get(n["link"])
-        if ex:
-            lines.append([{"tag": "text", "text": " "}])
-            lines.append([{"tag": "text", "text": "📖 深入浅出 · 精简版"}])
-            for para in [p.strip() for p in ex.split("\n") if p.strip()]:
-                lines.append([{"tag": "text", "text": para}])
-            lines.append([{"tag": "text", "text": "👉 想看完整讲解：在火柴人的新闻卡片上右键 →「推送全文到飞书」"}])
-        lines.append([{"tag": "text", "text": " "}])
-    return _feishu_post(c, title or "🤖 AI 新闻速递 · {} 条".format(len(news)), lines)
-
-
-def send_feishu_full(item, explain_md):
-    """把一条新闻的深入浅出全文推到飞书，按段落分成几条发。全部发出去返回 True。"""
-    c = feishu_conf()
-    if not c or not explain_md:
-        return False
-    head = [[{"tag": "text", "text": "原文："}, {"tag": "a", "text": item["title"], "href": item["link"]}],
-            [{"tag": "text", "text": " "}]]
-    chunks = split_lines(head + md_to_post_lines(explain_md, 20000))
-    total = len(chunks)
-    for k, ch in enumerate(chunks, 1):
-        if k > 1:
-            time.sleep(0.4)                       # 飞书群机器人有频率限制，慢一点发
-        t = "📖 深入浅出全文：{}".format(item["title"][:24])
-        if total > 1:
-            t += "（{}/{}）".format(k, total)
-        if not _feishu_post(c, t, ch):
-            log("深入浅出全文第 {}/{} 段没发出去".format(k, total))
-            return False
-    return True
-
-
 # ------------------------------------------------------------------ 深入浅出
 def load_explain_method():
     """读取项目文件夹里的「深入浅出.md」（写作方法，可以自己改）。"""
@@ -590,7 +331,7 @@ def remember_explain(item, path):
     save_json(EXPLAIN_INDEX, index)
 
 
-# ------------------------------------------------------------------ 信息源周报（云端生成，飞书和桌面卡片共用这个写法）
+# ------------------------------------------------------------------ 信息源周报（云端生成，桌面卡片显示）
 REPORT_ICON = {"retire": "➖ 停用", "trial": "➕ 试用", "promote": "✅ 转正"}
 
 
@@ -606,7 +347,7 @@ def week_cost_local():
 
 
 def report_lines(r, desk_cost=None, desk_top=None):
-    """周报写成几行字（飞书和桌面卡片共用）。desk_*：桌面这周的花费（只有桌面知道）。"""
+    """周报写成几行字（桌面卡片显示）。desk_*：桌面这周的花费（只有桌面知道）。"""
     out = ["信息源变化："]
     if r["changes"]:
         out += ["{} {}：{}".format(REPORT_ICON.get(c["kind"], c["kind"]), c["name"], c["reason"]) for c in r["changes"]]

@@ -4,7 +4,7 @@
 火柴人 · AI 新闻桌宠（桌面这一半）
 - 抓新闻、挑新闻都在云端做（见 cloud_push.py），桌面只下载结果，不花 token
 - 你有空的时候，在它旁边弹出新闻卡片，双击打开原文
-- 右键新闻可以「深入浅出」、推送到飞书
+- 右键新闻可以「深入浅出」
 """
 
 import math
@@ -28,9 +28,9 @@ from PyQt6.QtWidgets import (
 
 import core
 from core import (
-    APP_DIR, DATA_DIR, EXPLAIN_DIR, FEISHU_FILE, UA, cleanup, day_str, explain_cache_path, explain_news,
-    explains_for_feishu, feishu_conf, fetch_balance, get_api_key, link_ok_for_feishu, load_config,
-    load_json, log, migrate_old_explains, save_api_key, save_json, send_feishu, send_feishu_full,
+    APP_DIR, DATA_DIR, EXPLAIN_DIR, UA, cleanup, day_str, explain_cache_path, explain_news,
+    fetch_balance, get_api_key, load_config,
+    load_json, log, migrate_old_explains, save_api_key, save_json,
     today_str, track, usage_summary, user_idle_seconds,
 )
 
@@ -452,7 +452,7 @@ class UsageWindow(QWidget):
         h.append("<table width='100%' cellspacing='0' cellpadding='0' style='margin:0 0 6px 0;'><tr>"
                  "<td width='{}%' style='background:{};height:6px;'></td><td style='background:#ebe8e1;'></td></tr></table>"
                  .format(max(pct, 1), bar_c))
-        h.append("<p style='color:#6b7280;margin:0 0 14px 0;'>☁️ 云端 ¥{:.3f}（挑新闻、每日推送）　·　🖥 桌面 ¥{:.3f}（深入浅出、手动推飞书）</p>"
+        h.append("<p style='color:#6b7280;margin:0 0 14px 0;'>☁️ 云端 ¥{:.3f}（挑新闻、周报）　·　🖥 桌面 ¥{:.3f}（深入浅出）</p>"
                  .format(cloud_t, desk_t))
         items = list((cu.get("ledger") or [])) + core.ledger_recent(50)
         items.sort(key=lambda x: x.get("t", 0), reverse=True)
@@ -695,81 +695,12 @@ class Bubble(QWidget):
         ex = QAction("深入浅出", self)
         ex.triggered.connect(lambda: self.pet.explain(dict(self.items[self.idx])))
         m.addAction(ex)
-        a = QAction("推送到飞书", self)
-        a.triggered.connect(self.push_current_to_feishu)
-        m.addAction(a)
-        af = QAction("推送全文到飞书（深入浅出完整版）", self)
-        af.triggered.connect(lambda: self.push_current_to_feishu(full=True))
-        m.addAction(af)
         o = QAction("打开原文", self)
         o.triggered.connect(lambda: webbrowser.open(self.items[self.idx]["link"]))
         m.addAction(o)
         self.hide_timer.stop()
         m.exec(e.globalPos())
         self.hide_timer.start(15000)
-
-    def push_current_to_feishu(self, full=False):
-        """把当前这条新闻手动推到飞书（不占每天的自动名额）。full=True：推深入浅出全文。"""
-        if not feishu_conf():
-            self.flash_header("⚠️ 还没设置飞书推送（右键小人 → 设置飞书推送）")
-            return
-        item = dict(self.items[self.idx])
-        self.flash_header("⏳ 正在推送到飞书…", keep=True)
-        self.push_result = None
-
-        self.push_why = ""
-        self.push_step = "check"
-
-        bus = self.pet.bus
-
-        def run():
-            bus.busy.emit("推送到飞书：" + item.get("title", ""))
-            bus.step.emit("检查链接")
-            ok, why = link_ok_for_feishu(self.pet.cfg, item.get("link", ""))
-            if not ok:
-                self.push_why = why
-                log("飞书跳过：{}（{}）".format(item.get("title", ""), why))
-                self.push_result = False
-                bus.done.emit(False, "没推到飞书：" + why)
-                return
-            self.push_step = "write"
-            bus.step.emit("写深入浅出全文" if full else "写深入浅出精简版")
-            with track("推送全文到飞书" if full else "推送到飞书", item.get("title", "")) as t:
-                explains = explains_for_feishu(self.pet.cfg, [item], progress=bus.step.emit, full=full)
-            self.push_usage = ("{} token · ¥{:.3f}".format(core.fmt_tokens(t.tokens), t.cost) if t.calls
-                               else "讲解以前写过，没花钱")
-            self.push_step = "send"
-            bus.step.emit("发送到飞书")
-            if full:
-                ex = explains.get(item["link"])
-                if not ex:
-                    self.push_why = "深入浅出全文没写出来，过一会儿再试一次"
-                    self.push_result = False
-                    bus.done.emit(False, "深入浅出全文没写出来")
-                    return
-                self.push_result = send_feishu_full(item, ex)
-            else:
-                self.push_result = send_feishu([item], title="📌 AI 新闻推荐", explains=explains)
-            bus.done.emit(self.push_result, "已推送到飞书：{}".format(item.get("title", "")) if self.push_result
-                          else "推送飞书失败，看看运行日志")
-        threading.Thread(target=run, daemon=True).start()
-
-        def check(tries=[0]):
-            if self.push_result is None and tries[0] < 2400:      # 最多等 10 分钟（要先写深入浅出）
-                tries[0] += 1
-                if tries[0] % 8 == 0 and self.push_step == "write":
-                    self.flash_header("📖 先写深入浅出全文，再推到飞书（约 1 分钟）…" if full
-                                      else "📖 先写精简版讲解，再推到飞书…", keep=True)
-                QTimer.singleShot(250, check)
-                return
-            if self.push_result:
-                self.flash_header(("✅ 全文已推送到飞书" if full else "✅ 已推送到飞书")
-                                  + " · " + getattr(self, "push_usage", ""), hold=6000)
-            elif self.push_why:
-                self.pet.tell("没推到飞书：{}。换一条推，或者过会儿再试".format(self.push_why))
-            else:
-                self.pet.tell("没推到飞书：飞书那边没接收。过一会儿再试；一直不行就截图给 Claude")
-        QTimer.singleShot(250, check)
 
     def flash_header(self, text, keep=False, hold=3000):
         """在卡片左上角临时显示一句提示，过几秒后恢复。"""
@@ -878,7 +809,7 @@ class Pet(QWidget):
     def show_report(self):
         r = self.report
         if not r:
-            self.bubble.show_message("还没有周报。每周一早上云端会体检信息源、找新源，然后在这里和飞书各给你一份周报。")
+            self.bubble.show_message("还没有周报。每周一早上云端会体检信息源、找新源，然后在这里给你一份周报。")
             return
         cost, top = core.week_cost_local()
         lines = core.report_lines(r, desk_cost=cost, desk_top=top)
@@ -895,7 +826,7 @@ class Pet(QWidget):
         spent = core.spent_today()
         if cap > 0 and spent >= cap * 0.8 and self.budget_warned != today_str() and not self.bubble.isVisible():
             self.budget_warned = today_str()
-            self.bubble.show_message("今天已经花了 ¥{:.2f}，每日上限是 ¥{:.2f}。到了上限，深入浅出和推飞书就停到明天。"
+            self.bubble.show_message("今天已经花了 ¥{:.2f}，每日上限是 ¥{:.2f}。到了上限，深入浅出就停到明天。"
                                      "右键「用量明细」能看钱花在哪了。".format(spent, cap), header="🪙 提醒", ms=15000)
 
     FISH_MIN = 2.2      # 掏报纸动画至少播多久（秒），太短看起来像抽搐
@@ -924,7 +855,7 @@ class Pet(QWidget):
             if self.first_sync:
                 self.first_sync = False
                 self.mark_shown(news)
-            shown = set(self.shown)
+            shown = set(self.shown) | {n["link"] for n in self.queue}   # 已在「待看」里的不算新的，免得反复掏同一份报纸
             new = [n for n in news if n["link"] not in shown
                    and time.time() - n.get("added", 0) < 24 * 3600]
             new.sort(key=lambda n: n.get("added", 0), reverse=True)
@@ -1043,8 +974,6 @@ class Pet(QWidget):
         a4.triggered.connect(self.ask_key)
         ag = QAction("设置云端钥匙", self)
         ag.triggered.connect(self.ask_gh_token)
-        af = QAction("设置飞书推送", self)
-        af.triggered.connect(self.ask_feishu)
         ae = QAction("打开「深入浅出」文件夹", self)
         ae.triggered.connect(lambda: (EXPLAIN_DIR.mkdir(exist_ok=True), subprocess.Popen(["open", str(EXPLAIN_DIR)])))
         a5 = QAction("打开配置文件夹", self)
@@ -1053,7 +982,7 @@ class Pet(QWidget):
         ar.triggered.connect(self.restart)
         a6 = QAction("退出", self)
         a6.triggered.connect(QApplication.quit)
-        for a in (au, arp, a4, af, ag, ae, a5):
+        for a in (au, arp, a4, ag, ae, a5):
             m.addAction(a)
         m.addSeparator()
         m.addAction(ar)
@@ -1162,7 +1091,7 @@ class Pet(QWidget):
             QLineEdit.EchoMode.Password)
         if ok and key.strip():
             save_api_key(key)
-            self.bubble.show_message("Key 存好了！以后深入浅出、推飞书就能用了")
+            self.bubble.show_message("Key 存好了！以后深入浅出就能用了")
 
     def ask_gh_token(self):
         token, ok = QInputDialog.getText(
@@ -1175,47 +1104,6 @@ class Pet(QWidget):
             self.bubble.show_message("钥匙存好了，正在试着叫醒云端…")
             self.last_wake = time.time()
             self.waker.start(self.cfg, token.strip(), test=True)
-
-    def ask_feishu(self):
-        old = load_json(FEISHU_FILE, {})
-        url, ok = QInputDialog.getText(
-            None, "设置飞书推送",
-            "粘贴飞书群「自定义机器人」的 webhook 地址\n（https://open.feishu.cn/open-apis/bot/v2/hook/ 开头；留空=关闭飞书推送）：",
-            QLineEdit.EchoMode.Normal, old.get("webhook", ""))
-        if not ok:
-            return
-        url = url.strip()
-        if not url:
-            save_json(FEISHU_FILE, {})
-            self.bubble.show_message("已关闭飞书推送")
-            return
-        secret, ok2 = QInputDialog.getText(
-            None, "设置飞书推送",
-            "如果机器人开启了「签名校验」，粘贴签名密钥；没开就直接点 OK：",
-            QLineEdit.EchoMode.Password, old.get("secret", ""))
-        save_json(FEISHU_FILE, {"webhook": url, "secret": secret.strip() if ok2 else ""})
-        try:
-            os.chmod(FEISHU_FILE, 0o600)
-        except Exception:
-            pass
-        self.test_feishu()
-
-    def test_feishu(self):
-        if not feishu_conf():
-            self.bubble.show_message("还没设置飞书推送，右键选「设置飞书推送」")
-            return
-        demo = [{"title": "测试消息：飞书推送已接通 🎉", "summary": "以后抓到值得看的 AI 新闻，会同时推到这个群里。",
-                 "link": "https://www.feishu.cn", "source": "火柴人"}]
-
-        def run():
-            ok = send_feishu(demo, title="🤖 火柴人 · 测试")
-            self.feishu_test_result = ok
-        self.feishu_test_result = None
-        threading.Thread(target=run, daemon=True).start()
-        self.bubble.show_message("正在给飞书发测试消息…")
-        QTimer.singleShot(4000, lambda: self.bubble.show_message(
-            "飞书收到了吗？收到就说明接通了 ✅" if self.feishu_test_result
-            else "发送失败了，打开「新闻」文件夹里的 运行日志.txt 看看原因"))
 
     # ---------- 画画 ----------
     def tick(self):
