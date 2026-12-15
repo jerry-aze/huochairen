@@ -20,7 +20,7 @@ from datetime import datetime
 
 import requests
 from PyQt6.QtCore import QObject, QPoint, QPointF, QRectF, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QAction, QColor, QFont, QGuiApplication, QPainter, QPainterPath, QPen, QPolygonF
+from PyQt6.QtGui import QAction, QColor, QCursor, QFont, QGuiApplication, QPainter, QPainterPath, QPen, QPolygonF
 from PyQt6.QtWidgets import (
     QApplication, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
     QMenu, QPushButton, QTextBrowser, QVBoxLayout, QWidget,
@@ -497,12 +497,12 @@ TEXT_GRAY = "#6b7280"
 
 
 def reason_line(it):
-    """推荐理由：🆕 你盯的公司有新动作 / ⭐ 重大新闻 / 💡 其他；前几天留下来的那条标「📌 昨天最重要」。"""
+    """推荐理由：你盯的公司有新动作（开头写公司名，排第一）/ ⭐ 重大新闻 / 💡 其他；前几天留下来的那条标「📌 昨天最重要」。"""
     parts = []
     if it.get("_label"):
         parts.append("📌 " + it["_label"])
     if it.get("for_you"):
-        who = "🆕 " + (it.get("who") or "你盯的公司")
+        who = it.get("who") or "你盯的公司"
         text = it.get("reason", "")
         if it.get("how_to"):
             text = (text + "。" if text else "") + "怎么用：" + it["how_to"]
@@ -510,6 +510,18 @@ def reason_line(it):
     elif it.get("reason"):
         parts.append(("⭐ " if it.get("major") else "💡 ") + it["reason"])
     return "　".join(parts)
+
+
+def _mouse_down():
+    """鼠标左/右键现在是不是按着（整个屏幕范围，点别的 App 也算）。"""
+    try:
+        from AppKit import NSEvent
+        return NSEvent.pressedMouseButtons() != 0
+    except Exception as ex:
+        if not getattr(_mouse_down, "warned", False):
+            _mouse_down.warned = True
+            log("看不到鼠标点击（点别处收卡片用不了）：{}".format(ex))
+        return False
 
 
 class Bubble(QWidget):
@@ -593,12 +605,42 @@ class Bubble(QWidget):
 
     # 显示一组新闻
     def show_items(self, items, header):
+        self.stop_watch()
         self.items, self.idx, self.header_text = list(items), 0, header
         self.render()
+
+    # ---------- 你自己点开的卡片：点了别处就收起 ----------
+    def watch_outside(self, auto=False):
+        """点了别处就收起（你点开的、火柴人自己弹的都一样）。点别处说明你在忙，忙完点小人还能看到今天的全部新闻。"""
+        if not hasattr(self, "outside_timer"):
+            self.outside_timer = QTimer(self)
+            self.outside_timer.setInterval(120)
+            self.outside_timer.timeout.connect(self._check_outside)
+        self._was_down = _mouse_down()
+        self.outside_timer.start()
+        log("卡片打开（{}），点别处会收起".format("自己弹的" if auto else "你点的"))
+
+    def stop_watch(self):
+        if hasattr(self, "outside_timer"):
+            self.outside_timer.stop()
+
+    def _check_outside(self):
+        if not self.isVisible():
+            self.stop_watch()
+            return
+        down = _mouse_down()
+        if down and not self._was_down and QApplication.activePopupWidget() is None:   # 刚按下鼠标，且不是在右键菜单里
+            pos = QCursor.pos()
+            if not self.frameGeometry().contains(pos) and not self.pet.frameGeometry().contains(pos):
+                self.stop_watch()
+                self.hide()
+                log("点了别处，卡片收起")
+        self._was_down = down
 
     # 显示一句话（没有新闻时）
     def show_message(self, text, header="火柴人", small=False, ms=8000):
         """small=True：用小字显示多行内容（比如用量统计）。"""
+        self.stop_watch()
         self.items, self.idx = [], 0
         self.header.setText(header)
         if small:
@@ -624,7 +666,8 @@ class Bubble(QWidget):
         self.title.show()
         self.summary.setText(it.get("summary", ""))
         self.summary.setVisible(bool(it.get("summary")))
-        self.meta.setText("{} · {}　双击卡片看原文 →".format(it["source"], it.get("time", "")))
+        src = re.split(r"[（(]", it["source"])[0].strip() or it["source"]    # 来源只显示短名字，括号里的说明不显示，免得把这行挤掉
+        self.meta.setText("{} · {}　双击卡片看原文 →".format(src, it.get("time", "")))
         self.meta.show()
         self.reason.setText(reason_line(it))
         self.reason.setVisible(bool(self.reason.text()))
@@ -643,6 +686,9 @@ class Bubble(QWidget):
     def fit(self):
         """按文字实际换行后的高度，重新算卡片高度，保证字全部显示。"""
         inner = self.card.layout()
+        self.ensurePolished()
+        for w in self.card.findChildren(QWidget):     # 先让样式表里的字号生效，否则按默认小字算，标题折行后会算矮
+            w.ensurePolished()
         m = inner.contentsMargins()
         text_w = self.width() - m.left() - m.right()
         h = m.top() + m.bottom()
@@ -666,12 +712,28 @@ class Bubble(QWidget):
                 h += max(k.sizeHint().height() for k in vis)
             shown += 1
         h += inner.spacing() * max(shown - 1, 0)
-        self.setFixedHeight(h + 8)
+        inner.invalidate()
+        qt_h = self.layout().totalHeightForWidth(self.width())   # 再用 Qt 自己的排版复核一遍，取大的
+        self.setFixedHeight(max(h + 8, qt_h + 4))
+
+    def refit(self):
+        """显示出来以后，按每行字实际拿到的宽度再量一遍：哪段字放不下，就把卡片撑高（最多撑 4 次）。"""
+        for _ in range(4):
+            self.card.layout().activate()
+            short = 0
+            for w in (self.title, self.summary, self.reason):
+                if w.isVisible():
+                    short += max(0, w.heightForWidth(w.width()) - w.height())
+            if not short:
+                break
+            self.setFixedHeight(self.height() + short)
+        self.reposition()
 
     def pop(self, ms):
         self.fit()
         self.reposition()
         self.show()
+        self.refit()
         self.raise_()
         self.hide_timer.start(ms)
 
@@ -903,7 +965,7 @@ class Pet(QWidget):
         if new:
             links = {n["link"] for n in self.queue}
             self.queue = [n for n in new if n["link"] not in links] + self.queue
-            self.queue.sort(key=lambda n: not n.get("for_you"))      # 稳定排序：🆕 的挪到最前，其余顺序不变
+            self.queue.sort(key=lambda n: not n.get("for_you"))      # 稳定排序：你盯的公司的动向挪到最前，其余顺序不变
             if user_idle_seconds() < 60:
                 self.push_queue()
         self.update_tip()
@@ -938,6 +1000,7 @@ class Pet(QWidget):
         items, self.queue = self.queue, []
         self.mark_shown(items)
         self.bubble.show_items(items, "新的 AI 新闻")
+        self.bubble.watch_outside(auto=True)
         self.update_tip()
 
     def update_tip(self):
@@ -977,10 +1040,12 @@ class Pet(QWidget):
     def on_click(self):
         if self.bubble.isVisible():
             self.bubble.hide()
-        elif self.queue:
-            self.push_queue()
         else:
-            self.show_recent()
+            if self.queue:
+                self.push_queue()
+            else:
+                self.show_recent()
+            self.bubble.watch_outside()          # 你自己点开的：点了别处就收起
 
     def show_recent(self):
         items = pick_display(self.news, max(1, min(int(self.cfg.get("history_days", 3)), 3)))
