@@ -502,7 +502,7 @@ def reason_line(it):
     if it.get("_label"):
         parts.append("📌 " + it["_label"])
     if it.get("for_you"):
-        who = it.get("who") or "你盯的公司"
+        who = re.split(r"[（(/]", it.get("who") or "")[0].strip() or "你盯的公司"   # 名字带括号的只显示前面
         text = it.get("reason", "")
         if it.get("how_to"):
             text = (text + "。" if text else "") + "怎么用：" + it["how_to"]

@@ -57,6 +57,9 @@ PROMPT = """你是一个 AI 新闻编辑，帮一位用户挑出对他有用的 
    他盯的公司开源了新模型、新工具。给程序员用的开发工具、库、插件一律不选。
    没有合适的就返回空列表，宁缺毋滥。
 2. 同一件事被多个来源报道时只留一条，优先保留官方来源。
+   如果某条新条目是「已经收录过的」某条旧新闻的后续，而且应该取代它（最常见：之前收录的是传闻、现在正式发布了；或者之前是预告、现在上线了），
+   在这条的 replaces 里写那条旧新闻的编号，比如 ["旧3"]，旧的会被撤掉。只是相关、不是同一件事的，不要写。
+   旧条目里还说了别的、还没发生的事（比如一条传闻里讲了两个产品，现在只发布了其中一个），就不要取代，留着它。
 3. 标题、摘要、推荐理由都是直接写给他看的：要么用「你」，要么不用人称，绝对不要出现「他」「用户」。
    每条写：中文标题（不超过 30 字）、一句话中文摘要（不超过 70 字）、一句很短的推荐理由（不超过 20 字）。
    标题和摘要用大白话，写给不懂技术的人看：不用术语，不堆数字和参数；说清楚这是什么、能用来做什么。
@@ -66,7 +69,7 @@ PROMPT = """你是一个 AI 新闻编辑，帮一位用户挑出对他有用的 
 4. 每条按「对他的价值」打分 score（1-10 的整数）：
    10 = 行业格局级大事；7-9 = 做 AI 产品必须知道的发布、功能、商业动态；4-6 = 值得一看；1-3 = 可看可不看。
    特别重大的另外标 "major": true。
-5. 他盯的这些公司的任何重要动向，他都要第一时间知道，标 "for_you": true，并在 who 里写公司或产品名（如「Claude」「DeepSeek」）：
+5. 他盯的这些公司的任何重要动向，他都要第一时间知道，标 "for_you": true，并在 who 里只写公司名（如「Claude」「DeepSeek」「Google」），不超过 10 个字，不要括号、不要写产品型号：
    - 发布了新模型、模型升级、新产品、新功能、新入口、价格或额度变化 → score 至少 8
    - 准备发布、即将上线、内测、可信的爆料和风声 → score 至少 7，在摘要里说清楚「还没正式发布」或「是传闻」
    - 上市、大额融资、收购合并、重要战略调整 → score 至少 7
@@ -82,10 +85,20 @@ PROMPT = """你是一个 AI 新闻编辑，帮一位用户挑出对他有用的 
    how_to 只能写条目里看得到的信息，看不出来或还不能用就写空字符串，不要猜。
 
 只输出 JSON，格式如下：
-{{"picks": [{{"i": 编号, "title": "中文标题", "summary": "一句话摘要", "reason": "推荐理由", "score": 7, "major": false, "for_you": false, "who": "", "how_to": ""}}]}}
+{{"picks": [{{"i": 编号, "title": "中文标题", "summary": "一句话摘要", "reason": "推荐理由", "score": 7, "major": false, "for_you": false, "who": "", "how_to": "", "replaces": []}}]}}
 
 新条目（编号、来源、标题、简介）：
 {items}"""
+
+
+def _old_ids(v, n):
+    """把模型给的 replaces（如 [3] 或 ["旧3"]）变成旧新闻的序号。"""
+    out = []
+    for x in (v or []):
+        m = re.search(r"\d+", str(x))
+        if m and int(m.group(0)) < n:
+            out.append(int(m.group(0)))
+    return out
 
 
 def summarize(cfg, cands, key, already, max_n):
@@ -99,7 +112,7 @@ def summarize(cfg, cands, key, already, max_n):
     prompt = PROMPT.format(
         interests=cfg.get("interests", "AI 领域的重要新闻"),
         tools="、".join(cfg.get("my_tools", [])) or "（没填）",
-        already="\n".join("- " + n["title"] for n in already[:40]) or "（无）",
+        already="\n".join("[旧{}] {}".format(j, n["title"]) for j, n in enumerate(already[:40])) or "（无）",
         max_n=max_n, items="\n".join(lines))
     client = OpenAI(api_key=key, base_url=cfg["base_url"], timeout=120)
     resp = client.chat.completions.create(
@@ -136,7 +149,9 @@ def summarize(cfg, cands, key, already, max_n):
             "summary": (p.get("summary") or "")[:140],
             "reason": (p.get("reason") or "")[:30],
             "score": score, "major": bool(p.get("major")),
-            "for_you": watch, "who": (p.get("who") or "")[:20], "how_to": (p.get("how_to") or "")[:60],
+            "for_you": watch, "who": re.split(r"[（(/]", p.get("who") or "")[0].strip()[:20],
+            "how_to": (p.get("how_to") or "")[:60],
+            "_replaces": [already[k]["link"] for k in _old_ids(p.get("replaces"), len(already[:40]))],
             "date": today_str(), "time": datetime.now().strftime("%m-%d %H:%M"),
             "added": now, "published": c["ts"],
         })
@@ -309,7 +324,10 @@ def run(cfg, key, news, reg):
                     t.title = "{} 条候选，收录 {} 条".format(len(cands), len(picks))
                 links = {n["link"] for n in news}
                 picks = [n for n in picks if n["link"] not in links]
-                news = picks + news
+                gone = {l for n in picks for l in n.pop("_replaces", [])}     # 风声变成正式发布：把之前那条风声撤掉
+                if gone:
+                    log("新的取代旧的：撤掉 {} 条（{}）".format(len(gone), "；".join(n["title"] for n in news if n["link"] in gone)))
+                news = picks + [n for n in news if n["link"] not in gone]
                 evolve.record_picks(reg, picks)
                 mark_seen()
                 log("本轮收录 {} 条：{}".format(len(picks), "；".join(
