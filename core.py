@@ -212,6 +212,32 @@ def fetch_balance(key, base_url):
     return None
 
 
+def balance_amount(key, base_url):
+    """DeepSeek 余额（数字，人民币或美元原样），查不到返回 None。"""
+    try:
+        r = requests.get(base_url.rstrip("/") + "/user/balance",
+                         headers={"Authorization": "Bearer " + key}, timeout=10)
+        infos = r.json().get("balance_infos") or []
+        if infos:
+            b = infos[0]
+            return float(b.get("total_balance") or 0), ("¥" if b.get("currency") == "CNY" else "$")
+    except Exception as ex:
+        log("查询余额失败：{}".format(ex))
+    return None
+
+
+def money_alert(err=None, bal=None, low=5.0):
+    """要你处理的钱的问题：余额不足（已经停了）/ 快用完了。没问题返回 None。"""
+    e = str(err or "")
+    if "402" in e or "Insufficient Balance" in e or (bal and bal[0] <= 0):
+        return {"kind": "no_money", "text": "DeepSeek 余额用完了，云端挑不了新闻，新闻已经停了。"
+                "去 platform.deepseek.com 充值，充完会自动恢复。"}
+    if bal and bal[0] < low:
+        return {"kind": "low_money", "text": "DeepSeek 余额只剩 {}{:.2f} 了，快用完了。"
+                "用完新闻就会停，有空去 platform.deepseek.com 充一下。".format(bal[1], bal[0])}
+    return None
+
+
 # ------------------------------------------------------------------ 每件事单独记账
 LEDGER_FILE = DATA_DIR / "ledger.json"   # 最近做过的事：做了什么、用了多少 token、花了多少钱
 WHERE = "云端" if os.environ.get("GITHUB_ACTIONS") else "桌面"

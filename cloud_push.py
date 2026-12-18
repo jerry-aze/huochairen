@@ -34,6 +34,7 @@ from core import load_json, log, save_json, today_str  # noqa: E402
 NEWS_FILE = Path(os.environ.get("NEWS_FILE") or (HERE / "data" / "news.json"))
 SEEN_FILE = core.DATA_DIR / "seen.json"              # 看过的文章链接（避免重复总结、重复花钱）
 CFG_NOW = [{}]          # 这次运行的设置（把正在用的模型写进 news.json）
+ALERT = [None]          # 要你处理的问题（余额不足、快用完），写进 news.json，桌面弹卡片告诉你
 FORMAT_VERSION = 1      # news.json 的格式版本；桌面火柴人靠它判断读不读得懂
 MAX_PER_DAY = 15        # 保险丝：一天最多收录多少条，防止某个源突然刷屏
 MAX_PER_RUN = 3         # 保险丝：每次最多收录几条
@@ -193,6 +194,7 @@ def save_news(news, report=None):
         "usage": usage_block(),
         "report": report,          # 最近一次的信息源周报（桌面火柴人会弹卡片）
         "model": CFG_NOW[0].get("model"),   # 云端正在用的模型：桌面的深入浅出也跟着用
+        "alert": ALERT[0],                   # 要你处理的问题（比如 DeepSeek 没钱了）
     })
 
 
@@ -311,6 +313,8 @@ def run(cfg, key, news, reg):
 
     # 2) 先看看有没有更好的模型（每天一次），再让 DeepSeek 挑选、打分（失败就不记「看过」，下次重试）
     maybe_upgrade_model(cfg, key, reg)
+    if key:
+        ALERT[0] = core.money_alert(bal=core.balance_amount(key, cfg["base_url"]))   # 余额快用完就提前告诉你
     room = MAX_PER_DAY - sum(1 for n in news if n.get("date") == today_str())
     max_n = max(0, min(MAX_PER_RUN, room))       # 普通新闻的名额；盯的公司的动向不受它限制
     if cands:
@@ -334,7 +338,9 @@ def run(cfg, key, news, reg):
                     "[{}分] {}".format(n["score"], n["title"]) for n in picks) or "没有值得推的"))
             except Exception as ex:
                 log("挑新闻失败（下次重试）：{}".format(ex))
-                maybe_revert_model(cfg, reg, ex)
+                ALERT[0] = core.money_alert(err=ex) or ALERT[0]
+                if not (ALERT[0] and ALERT[0]["kind"] == "no_money"):    # 没钱不是模型的错，不退回模型
+                    maybe_revert_model(cfg, reg, ex)
                 evolve.note_problem(reg, "挑新闻失败", ex)
     else:
         mark_seen()

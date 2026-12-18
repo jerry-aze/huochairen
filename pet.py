@@ -38,6 +38,8 @@ NEWS_CACHE = DATA_DIR / "news_cache.json"   # 上次从云端下载的新闻（�
 SHOWN_FILE = DATA_DIR / "shown.json"        # 已经弹给你看过的新闻链接
 REPORT_SEEN = DATA_DIR / "report_seen.txt"  # 看过的最近一份周报
 MODEL_SEEN = DATA_DIR / "model_seen.txt"    # 上次知道的云端模型（换了就告诉你）
+ALERT_SEEN = DATA_DIR / "alert_seen.txt"    # 云端的提醒今天说过了没有（同一件事一天只说一次）
+READ_POS = DATA_DIR / "read_pos.txt"        # 「最近的新闻」看到哪一条了（记的是那条的链接）
 GH_TOKEN_FILE = DATA_DIR / "github_token.txt"   # 叫醒云端用的 GitHub 钥匙（只能运行本仓库的 Actions），只存在这台电脑上
 WAKE_AFTER = 60 * 60        # 云端超过 1 小时没更新，就叫醒它
 WAKE_EVERY = 60 * 60        # 叫醒之后至少隔 1 小时再叫，别催太勤
@@ -604,9 +606,10 @@ class Bubble(QWidget):
         self.hide_timer.timeout.connect(self.auto_hide)
 
     # 显示一组新闻
-    def show_items(self, items, header):
+    def show_items(self, items, header, start=0):
         self.stop_watch()
-        self.items, self.idx, self.header_text = list(items), 0, header
+        self.items, self.header_text = list(items), header
+        self.idx = max(0, min(start, len(self.items) - 1))
         self.render()
 
     # ---------- 你自己点开的卡片：点了别处就收起 ----------
@@ -661,6 +664,11 @@ class Bubble(QWidget):
     def render(self):
         it = self.items[self.idx]
         n = len(self.items)
+        if self.header_text == "最近的新闻":       # 记住看到哪一条：下次打开接着看
+            try:
+                READ_POS.write_text(it["link"], encoding="utf-8")
+            except Exception:
+                pass
         self.header.setText("📰 {}  {}/{}".format(self.header_text, self.idx + 1, n))
         self.title.setText(it["title"])
         self.title.show()
@@ -869,6 +877,21 @@ class Pet(QWidget):
                 and self.report_seen() != r["id"]):
             self.show_report()
 
+    def cloud_alert(self):
+        """云端碰到要你处理的事（DeepSeek 没钱了、快没钱了），一天提醒一次；问题没了就不再说。"""
+        a = (load_json(NEWS_CACHE, {}) or {}).get("alert")
+        if not a:
+            return
+        tag = "{}|{}".format(a.get("kind"), today_str())
+        try:
+            if ALERT_SEEN.read_text(encoding="utf-8").strip() == tag:
+                return
+        except Exception:
+            pass
+        ALERT_SEEN.write_text(tag, encoding="utf-8")
+        log("云端提醒：" + a.get("text", ""))
+        self.bubble.show_message(a.get("text", ""), header="⚠️ 要你处理一下", ms=60000)
+
     def follow_cloud_model(self):
         """云端换上了更好的模型，桌面（深入浅出）也跟着用，并告诉你一声。"""
         m = (load_json(NEWS_CACHE, {}) or {}).get("model")
@@ -938,6 +961,7 @@ class Pet(QWidget):
             self.news, self.updated, self.cloud_usage = news, updated, usage
             self.report = report or self.report
             self.follow_cloud_model()
+            self.cloud_alert()
             self.maybe_wake()
             if self.first_sync:
                 self.first_sync = False
@@ -1051,7 +1075,16 @@ class Pet(QWidget):
         items = pick_display(self.news, max(1, min(int(self.cfg.get("history_days", 3)), 3)))
         if items:
             self.mark_shown(items)
-            self.bubble.show_items(items[:30], "最近的新闻")
+            items = items[:30]
+            try:
+                last = READ_POS.read_text(encoding="utf-8").strip()
+            except Exception:
+                last = ""
+            links = [n["link"] for n in items]
+            start = links.index(last) if last in links else 0
+            if start == len(items) - 1:          # 上次已经翻到最后一条：这次从头看
+                start = 0
+            self.bubble.show_items(items, "最近的新闻", start=start)
         else:
             self.bubble.show_message("还没拿到新闻～可能云端还没跑过，或者网络有问题。鼠标停在我身上能看到原因。")
 
