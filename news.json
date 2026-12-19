@@ -1,0 +1,327 @@
+{
+  "version": 1,
+  "updated": 1797717820.8867793,
+  "updated_text": "2026-12-19 14:03",
+  "news": [
+    {
+      "id": "https://www.testingcatalog.com/mistral-develops-bytes-new-proactive-ai-agents-for-vibe/",
+      "link": "https://www.testingcatalog.com/mistral-develops-bytes-new-proactive-ai-agents-for-vibe/",
+      "source": "TestingCatalog（各家内测和爆料）",
+      "title": "Mistral 开发主动式 AI 代理 Bytes",
+      "summary": "Mistral 在 Vibe 网页应用中开发名为 Bytes 的 AI 队友，能在后台自主工作，需要时向用户询问输入。",
+      "reason": "主动式代理新形态，做产品可参考",
+      "score": 7,
+      "major": false,
+      "for_you": false,
+      "who": "",
+      "how_to": "",
+      "date": "2026-12-19",
+      "time": "12-19 06:37",
+      "added": 1797691043.6345859,
+      "published": 1797688500
+    },
+    {
+      "id": "https://www.anthropic.com/news/expanding-safeguards-ai-research",
+      "link": "https://www.anthropic.com/news/expanding-safeguards-ai-research",
+      "source": "Anthropic",
+      "title": "Claude 将从下个 Opus 模型起限制 AI 研究使用",
+      "summary": "从下个 Opus 模型开始，询问如何训练模型、改进模型架构等研究类问题，Claude 会自动用较旧版本回答，API 开发者可手动开启。",
+      "reason": "安全政策调整",
+      "score": 7,
+      "major": false,
+      "for_you": true,
+      "who": "Claude",
+      "how_to": "",
+      "date": "2026-12-18",
+      "time": "12-18 18:02",
+      "added": 1797645722.5272393,
+      "published": null
+    },
+    {
+      "id": "https://aihot.news/items/yl0qhg7xs4nbcewrrdxk5wb7r",
+      "link": "https://aihot.news/items/yl0qhg7xs4nbcewrrdxk5wb7r",
+      "source": "AIHOT 精选（中文聚合，含 X 上的一手消息）",
+      "title": "Meta 发布开源多模态模型 Muse Glimmer 1.5",
+      "summary": "Meta发布30B参数开源多模态模型，单张消费级GPU可本地运行，主打编码和AI智能体任务。",
+      "reason": "开源模型本地可跑多模态Agent，降成本参考",
+      "score": 6,
+      "major": false,
+      "for_you": false,
+      "who": "",
+      "how_to": "",
+      "date": "2026-12-18",
+      "time": "12-18 14:32",
+      "added": 1797633137.5953808,
+      "published": 1797577200
+    },
+    {
+      "id": "https://mp.weixin.qq.com/s?__biz=MzkwODU2OTQyNQ==&mid=2247499336&idx=1&sn=d0442170d194221797e69c4550362bdf",
+      "link": "https://mp.weixin.qq.com/s?__biz=MzkwODU2OTQyNQ==&mid=2247499336&idx=1&sn=d0442170d194221797e69c4550362bdf",
+      "source": "腾讯混元公众号",
+      "title": "腾讯新模型 Hy4 Flash 上线 Fireworks AI",
+      "summary": "腾讯混元新模型 Hy4 Flash 在 Fireworks AI 平台上线，主打极致性价比，面向 Agent 和生产力场景。",
+      "reason": "新模型上线，主打高性价比 Agent",
+      "score": 8,
+      "major": false,
+      "for_you": true,
+      "who": "腾讯",
+      "how_to": "在 Fireworks AI 平台使用",
+      "date": "2026-12-18",
+      "time": "12-18 13:06",
+      "added": 1797627986.0180287,
+      "published": 1797592020
+    },
+    {
+      "id": "https://openai.com/index/introducing-gpt-live-1-2",
+      "link": "https://openai.com/index/introducing-gpt-live-1-2",
+      "source": "OpenAI",
+      "title": "OpenAI发布GPT-Live-1.2，支持全双工视频",
+      "summary": "OpenAI发布GPT-Live-1.2，语音模型支持全双工视频，能同时听、说、看，成为ChatGPT默认语音模型。",
+      "reason": "新模型发布，支持视频语音双向交互",
+      "score": 8,
+      "major": false,
+      "for_you": true,
+      "who": "OpenAI",
+      "how_to": "",
+      "date": "2026-12-18",
+      "time": "12-18 11:57",
+      "added": 1797623865.659645,
+      "published": 1797580800
+    },
+    {
+      "id": "https://www.testingcatalog.com/google-launches-gemini-4-helium-on-gemini-apps-and-apis/",
+      "link": "https://www.testingcatalog.com/google-launches-gemini-4-helium-on-gemini-apps-and-apis/",
+      "source": "TestingCatalog（各家内测和爆料）",
+      "title": "Google发布Gemini Helium新模型",
+      "summary": "Google发布Gemini Helium，1M上下文，更快更低成本，成为Gemini agent默认模型，全球推送至App、搜索、Workspace和API。",
+      "reason": "新模型发布，更快更便宜",
+      "score": 8,
+      "major": false,
+      "for_you": true,
+      "who": "Google",
+      "how_to": "在Gemini App或API中已可用",
+      "date": "2026-12-18",
+      "time": "12-18 11:57",
+      "added": 1797623865.659645,
+      "published": 1797613729
+    },
+    {
+      "id": "https://www.testingcatalog.com/anthropic-launches-claude-quick-write-and-live-translation/",
+      "link": "https://www.testingcatalog.com/anthropic-launches-claude-quick-write-and-live-translation/",
+      "source": "TestingCatalog（各家内测和爆料）",
+      "title": "Claude新增快捷写作与实时翻译",
+      "summary": "Anthropic在Claude桌面端推出快捷写作Beta，移动端增加实时翻译，听写扩展至60种语言。",
+      "reason": "新功能上线，桌面快捷写作和实时翻译",
+      "score": 8,
+      "major": false,
+      "for_you": true,
+      "who": "Anthropic",
+      "how_to": "Claude桌面端Beta可用，移动端更新翻译",
+      "date": "2026-12-18",
+      "time": "12-18 11:57",
+      "added": 1797623865.659645,
+      "published": 1797615978
+    }
+  ],
+  "usage": {
+    "date": "2026-12-19",
+    "today": {
+      "cost": 0.159023,
+      "tokens": 27342,
+      "calls": 10
+    },
+    "month": {
+      "cost": 0.515293,
+      "tokens": 70447,
+      "calls": 20
+    },
+    "ledger": [
+      {
+        "t": 1797623865.6600592,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "40 条候选，收录 3 条",
+        "tokens": 13078,
+        "cost": 0.138993,
+        "tools": 0
+      },
+      {
+        "t": 1797627986.0183244,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "6 条候选，收录 1 条",
+        "tokens": 4779,
+        "cost": 0.042193,
+        "tools": 0
+      },
+      {
+        "t": 1797633137.5956445,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "9 条候选，收录 1 条",
+        "tokens": 5393,
+        "cost": 0.050704,
+        "tools": 0
+      },
+      {
+        "t": 1797636785.709588,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "6 条候选，收录 0 条",
+        "tokens": 2888,
+        "cost": 0.01889,
+        "tools": 0
+      },
+      {
+        "t": 1797641384.1775248,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "6 条候选，收录 0 条",
+        "tokens": 4242,
+        "cost": 0.039748,
+        "tools": 0
+      },
+      {
+        "t": 1797645722.5275254,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "3 条候选，收录 1 条",
+        "tokens": 3965,
+        "cost": 0.032248,
+        "tools": 0
+      },
+      {
+        "t": 1797649736.6920578,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "1 条候选，收录 0 条",
+        "tokens": 1766,
+        "cost": 0.001422,
+        "tools": 0
+      },
+      {
+        "t": 1797657078.96544,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "1 条候选，收录 0 条",
+        "tokens": 1962,
+        "cost": 0.009941,
+        "tools": 0
+      },
+      {
+        "t": 1797660715.8509479,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "1 条候选，收录 0 条",
+        "tokens": 2155,
+        "cost": 0.00747,
+        "tools": 0
+      },
+      {
+        "t": 1797664677.9615862,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "6 条候选，收录 0 条",
+        "tokens": 2877,
+        "cost": 0.014661,
+        "tools": 0
+      },
+      {
+        "t": 1797668939.6224256,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "2 条候选，收录 0 条",
+        "tokens": 3284,
+        "cost": 0.022853,
+        "tools": 0
+      },
+      {
+        "t": 1797680906.5940158,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "2 条候选，收录 0 条",
+        "tokens": 2182,
+        "cost": 0.007174,
+        "tools": 0
+      },
+      {
+        "t": 1797691043.6349163,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "1 条候选，收录 1 条",
+        "tokens": 2968,
+        "cost": 0.019065,
+        "tools": 0
+      },
+      {
+        "t": 1797694684.5900133,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "2 条候选，收录 0 条",
+        "tokens": 2176,
+        "cost": 0.012216,
+        "tools": 0
+      },
+      {
+        "t": 1797698401.561509,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "1 条候选，收录 0 条",
+        "tokens": 2743,
+        "cost": 0.020718,
+        "tools": 0
+      },
+      {
+        "t": 1797702254.1455839,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "1 条候选，收录 0 条",
+        "tokens": 2379,
+        "cost": 0.01059,
+        "tools": 0
+      },
+      {
+        "t": 1797706086.1830232,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "7 条候选，收录 0 条",
+        "tokens": 4278,
+        "cost": 0.035082,
+        "tools": 0
+      },
+      {
+        "t": 1797710306.4460967,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "1 条候选，收录 0 条",
+        "tokens": 3017,
+        "cost": 0.019483,
+        "tools": 0
+      },
+      {
+        "t": 1797713894.3558764,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "3 条候选，收录 0 条",
+        "tokens": 2153,
+        "cost": 0.005843,
+        "tools": 0
+      },
+      {
+        "t": 1797717820.8193316,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "3 条候选，收录 0 条",
+        "tokens": 2162,
+        "cost": 0.005999,
+        "tools": 0
+      }
+    ]
+  },
+  "report": null,
+  "model": "deepseek-v4-pro",
+  "alert": {
+    "kind": "no_money",
+    "text": "DeepSeek 余额用完了，云端挑不了新闻，新闻已经停了。去 platform.deepseek.com 充值，充完会自动恢复。"
+  }
+}
