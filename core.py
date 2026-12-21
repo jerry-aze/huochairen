@@ -203,24 +203,27 @@ def fetch_balance(key, base_url):
         r = requests.get(base_url.rstrip("/") + "/user/balance",
                          headers={"Authorization": "Bearer " + key}, timeout=10)
         infos = r.json().get("balance_infos") or []
-        if infos:
-            b = infos[0]
-            return "{} {}".format("¥" if b.get("currency") == "CNY" else b.get("currency", ""),
-                                  b.get("total_balance"))
+        if infos:                   # 可能有好几种货币（人民币、美元），有钱的都列出来；都是 0 就显示第一项
+            shown = [b for b in infos if float(b.get("total_balance") or 0) > 0] or infos[:1]
+            return "、".join("{} {}".format("¥" if b.get("currency") == "CNY" else b.get("currency", ""),
+                                           b.get("total_balance")) for b in shown)
     except Exception as ex:
         log("查询余额失败：{}".format(ex))
     return None
 
 
 def balance_amount(key, base_url):
-    """DeepSeek 余额（数字，人民币或美元原样），查不到返回 None。"""
+    """DeepSeek 余额：(数字, 货币符号, 能不能用)，查不到返回 None。
+    会返回好几种货币（人民币、美元），只看第一项会把「美元 0 元」当成没钱——取钱最多的那一项。"""
     try:
         r = requests.get(base_url.rstrip("/") + "/user/balance",
                          headers={"Authorization": "Bearer " + key}, timeout=10)
-        infos = r.json().get("balance_infos") or []
+        data = r.json()
+        infos = data.get("balance_infos") or []
         if infos:
-            b = infos[0]
-            return float(b.get("total_balance") or 0), ("¥" if b.get("currency") == "CNY" else "$")
+            b = max(infos, key=lambda x: float(x.get("total_balance") or 0))
+            return (float(b.get("total_balance") or 0), "¥" if b.get("currency") == "CNY" else "$",
+                    data.get("is_available", True))
     except Exception as ex:
         log("查询余额失败：{}".format(ex))
     return None
@@ -229,10 +232,10 @@ def balance_amount(key, base_url):
 def money_alert(err=None, bal=None, low=5.0):
     """要你处理的钱的问题：余额不足（已经停了）/ 快用完了。没问题返回 None。"""
     e = str(err or "")
-    if "402" in e or "Insufficient Balance" in e or (bal and bal[0] <= 0):
+    if "402" in e or "Insufficient Balance" in e or (bal and bal[2] is False):   # 真被拒绝了，或者官方说不能用了
         return {"kind": "no_money", "text": "DeepSeek 余额用完了，云端挑不了新闻，新闻已经停了。"
                 "去 platform.deepseek.com 充值，充完会自动恢复。"}
-    if bal and bal[0] < low:
+    if bal and bal[2] is not False and bal[0] < low:
         return {"kind": "low_money", "text": "DeepSeek 余额只剩 {}{:.2f} 了，快用完了。"
                 "用完新闻就会停，有空去 platform.deepseek.com 充一下。".format(bal[1], bal[0])}
     return None
