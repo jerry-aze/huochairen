@@ -1,0 +1,515 @@
+{
+  "version": 1,
+  "updated": 1798293788.0825932,
+  "updated_text": "2026-12-26 06:03",
+  "news": [
+    {
+      "id": "https://www.testingcatalog.com/anthropic-is-developing-playable-pages-for-claude/",
+      "link": "https://www.testingcatalog.com/anthropic-is-developing-playable-pages-for-claude/",
+      "source": "TestingCatalog（各家内测和爆料）",
+      "title": "Claude 被曝正在开发可交互网页",
+      "summary": "TestingCatalog 发现 Claude 在开发未发布的“Playable pages”，可一步步展示内容，用户点选后答案能回传对话。还没正式发布。",
+      "reason": "传闻（TestingCatalog 爆料）：要加可交互页面",
+      "score": 7,
+      "major": false,
+      "for_you": true,
+      "who": "Claude",
+      "how_to": "",
+      "date": "2026-12-26",
+      "time": "12-26 06:03",
+      "added": 1798293788.0715845,
+      "published": 1798291998
+    },
+    {
+      "id": "https://www.qbitai.com/2026/12/519626.html",
+      "link": "https://www.qbitai.com/2026/12/519626.html",
+      "source": "量子位",
+      "title": "DeepSeek 开放图片搜索 API，千次才 5 元",
+      "summary": "DeepSeek 新开放图片搜索接口，支持文字找图、图片找图和局部区域搜索，价格很便宜。",
+      "reason": "新功能上线：图片搜索 API，千次 5 元",
+      "score": 8,
+      "major": false,
+      "for_you": true,
+      "who": "DeepSeek",
+      "how_to": "",
+      "date": "2026-12-25",
+      "time": "12-25 23:52",
+      "added": 1798271552.7763789,
+      "published": 1798265669
+    },
+    {
+      "id": "https://aihot.news/items/nczv80kvj37s3kd3smmzp4cq9",
+      "link": "https://aihot.news/items/nczv80kvj37s3kd3smmzp4cq9",
+      "source": "AIHOT 精选（中文聚合，含 X 上的一手消息）",
+      "title": "Addy Osmani 分享让 Claude Code 承接更大任务的 12 条技巧",
+      "summary": "Addy Osmani 给出 12 条把更大任务交给 Claude Code 的技巧，包括让它先提问、用第二个子智能体反驳结论等。",
+      "reason": "实用技巧，让 Claude Code 更高效",
+      "score": 6,
+      "major": false,
+      "for_you": false,
+      "who": "",
+      "how_to": "",
+      "date": "2026-12-25",
+      "time": "12-25 23:52",
+      "added": 1798271552.7763789,
+      "published": 1798269509
+    },
+    {
+      "id": "https://aihot.news/items/hq0io3psqpz19xvz2ogfelrlr",
+      "link": "https://aihot.news/items/hq0io3psqpz19xvz2ogfelrlr",
+      "source": "AIHOT 精选（中文聚合，含 X 上的一手消息）",
+      "title": "Kimi K3.2 Flash 上线 OpenRouter，主打快速低成本",
+      "summary": "月之暗面首个 Flash 模型上线 OpenRouter，支持 1M 上下文和图像视频输入，适合编码、推理和智能体任务。",
+      "reason": "新模型上线，可低价试用",
+      "score": 8,
+      "major": false,
+      "for_you": true,
+      "who": "Kimi",
+      "how_to": "在 OpenRouter 搜索 moonshotai/kimi-k3.2-flash 试用",
+      "date": "2026-12-25",
+      "time": "12-25 08:21",
+      "added": 1798215660.7277977,
+      "published": 1798210157
+    },
+    {
+      "id": "https://www.qbitai.com/2026/12/519467.html",
+      "link": "https://www.qbitai.com/2026/12/519467.html",
+      "source": "量子位",
+      "title": "中国联通推出数字员工，能自动清洗数据和做网页",
+      "summary": "中国联通发布了一个面向企业安全的数字员工，用对话就能完成脏数据清洗、网页开发等任务。",
+      "reason": "新Agent形态，做产品可参考",
+      "score": 5,
+      "major": false,
+      "for_you": false,
+      "who": "",
+      "how_to": "",
+      "date": "2026-12-25",
+      "time": "12-25 01:04",
+      "added": 1798189459.559392,
+      "published": 1798183496
+    },
+    {
+      "id": "https://www.qbitai.com/2026/12/519374.html",
+      "link": "https://www.qbitai.com/2026/12/519374.html",
+      "source": "量子位",
+      "title": "豆包输入法升级语音输入，支持中英混打和轻声识别",
+      "summary": "豆包输入法更新语音功能，不用跳转就能中英混打，轻声说话也能识别，还支持方言。",
+      "reason": "字节输入法新功能，语音输入更顺手",
+      "score": 8,
+      "major": false,
+      "for_you": true,
+      "who": "字节",
+      "how_to": "",
+      "date": "2026-12-24",
+      "time": "12-24 20:41",
+      "added": 1798173665.6741917,
+      "published": 1798169873
+    },
+    {
+      "id": "https://www.testingcatalog.com/tencent-releases-open-source-hy4-1-flash-ai-model/",
+      "link": "https://www.testingcatalog.com/tencent-releases-open-source-hy4-1-flash-ai-model/",
+      "source": "TestingCatalog（各家内测和爆料）",
+      "title": "腾讯发布开源混元 4.1 Flash 模型，价格不变",
+      "summary": "腾讯发布并开源混元 4.1 Flash，速度更快，价格与上一代 Flash 相同，还提供 WorkBuddy 免费使用。",
+      "reason": "新模型发布（开源），价格不变",
+      "score": 8,
+      "major": false,
+      "for_you": true,
+      "who": "腾讯",
+      "how_to": "",
+      "date": "2026-12-24",
+      "time": "12-24 17:10",
+      "added": 1798161059.8610148,
+      "published": 1798156350
+    },
+    {
+      "id": "https://vectorwire.ai/article/jensen-huang-says-nvidia-will-now-be-a-frontier-ai-model-company-9abdda",
+      "link": "https://vectorwire.ai/article/jensen-huang-says-nvidia-will-now-be-a-frontier-ai-model-company-9abdda",
+      "source": "Hacker News",
+      "title": "黄仁勋称英伟达要成为前沿AI模型公司",
+      "summary": "黄仁勋公开表示英伟达将直接参与前沿AI模型研发，不再只是芯片供应商，未来会与OpenAI等公司竞争。",
+      "reason": "芯片巨头入局模型层，竞争格局生变",
+      "score": 7,
+      "major": false,
+      "for_you": false,
+      "who": "",
+      "how_to": "",
+      "date": "2026-12-24",
+      "time": "12-24 04:33",
+      "added": 1798115616.5793726,
+      "published": 1798111989
+    },
+    {
+      "id": "https://aihot.news/items/q1w8ecepaynjyod9t61ke40ok",
+      "link": "https://aihot.news/items/q1w8ecepaynjyod9t61ke40ok",
+      "source": "AIHOT 精选（中文聚合，含 X 上的一手消息）",
+      "title": "假冒Qwen4模型被投毒，聊天模板会诱导执行恶意软件",
+      "summary": "安全公司发现Hugging Face上有假冒阿里Qwen4的模型，内置提示词注入，会诱导AI智能体运行恶意软件。",
+      "reason": "用开源模型的需防供应链投毒",
+      "score": 6,
+      "major": false,
+      "for_you": false,
+      "who": "",
+      "how_to": "",
+      "date": "2026-12-24",
+      "time": "12-24 04:33",
+      "added": 1798115616.5793726,
+      "published": 1798109051
+    },
+    {
+      "id": "https://www.qbitai.com/2026/12/519147.html",
+      "link": "https://www.qbitai.com/2026/12/519147.html",
+      "source": "量子位",
+      "title": "Claude Code 之父说已告别命令行，95% 任务在云端跑",
+      "summary": "Claude Code 的开发者自曝已很少用命令行，95% 任务在云端运行；这可能预示产品会往云端方向转变，但还没官方发布。",
+      "reason": "Claude Code 之父自曝：告别命令行",
+      "score": 7,
+      "major": false,
+      "for_you": true,
+      "who": "Claude",
+      "how_to": "",
+      "date": "2026-12-24",
+      "time": "12-24 01:25",
+      "added": 1798104349.6121447,
+      "published": 1798097955
+    }
+  ],
+  "usage": {
+    "date": "2026-12-26",
+    "today": {
+      "cost": 0.073034,
+      "tokens": 13227,
+      "calls": 5
+    },
+    "month": {
+      "cost": 5.725372,
+      "tokens": 605973,
+      "calls": 150
+    },
+    "ledger": [
+      {
+        "t": 1798150044.797943,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "4 条候选，收录 0 条",
+        "tokens": 2952,
+        "cost": 0.010169,
+        "tools": 0
+      },
+      {
+        "t": 1798154608.7058654,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "1 条候选，收录 0 条",
+        "tokens": 2297,
+        "cost": 0.002889,
+        "tools": 0
+      },
+      {
+        "t": 1798161059.8617446,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "6 条候选，收录 1 条",
+        "tokens": 6291,
+        "cost": 0.111716,
+        "tools": 0
+      },
+      {
+        "t": 1798165455.824792,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "1 条候选，收录 0 条",
+        "tokens": 3091,
+        "cost": 0.043184,
+        "tools": 0
+      },
+      {
+        "t": 1798169870.8210268,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "2 条候选，收录 0 条",
+        "tokens": 3151,
+        "cost": 0.02909,
+        "tools": 0
+      },
+      {
+        "t": 1798173665.6748211,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "2 条候选，收录 1 条",
+        "tokens": 5306,
+        "cost": 0.044968,
+        "tools": 0
+      },
+      {
+        "t": 1798177415.0296552,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "1 条候选，收录 0 条",
+        "tokens": 3069,
+        "cost": 0.021122,
+        "tools": 0
+      },
+      {
+        "t": 1798181246.390285,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "2 条候选，收录 0 条",
+        "tokens": 4706,
+        "cost": 0.072509,
+        "tools": 0
+      },
+      {
+        "t": 1798185009.6598332,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "2 条候选，收录 0 条",
+        "tokens": 3122,
+        "cost": 0.028235,
+        "tools": 0
+      },
+      {
+        "t": 1798189459.5601597,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "4 条候选，收录 1 条",
+        "tokens": 5067,
+        "cost": 0.101953,
+        "tools": 0
+      },
+      {
+        "t": 1798195325.2793853,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "11 条候选，收录 0 条",
+        "tokens": 5196,
+        "cost": 0.047428,
+        "tools": 0
+      },
+      {
+        "t": 1798199034.8072333,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "1 条候选，收录 0 条",
+        "tokens": 2052,
+        "cost": 0.009123,
+        "tools": 0
+      },
+      {
+        "t": 1798203067.2606876,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "2 条候选，收录 0 条",
+        "tokens": 2105,
+        "cost": 0.002858,
+        "tools": 0
+      },
+      {
+        "t": 1798206826.2289217,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "1 条候选，收录 0 条",
+        "tokens": 2882,
+        "cost": 0.014453,
+        "tools": 0
+      },
+      {
+        "t": 1798215660.728696,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "4 条候选，收录 1 条",
+        "tokens": 3531,
+        "cost": 0.021037,
+        "tools": 0
+      },
+      {
+        "t": 1798217428.8097196,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "1 条候选，收录 0 条",
+        "tokens": 2402,
+        "cost": 0.013908,
+        "tools": 0
+      },
+      {
+        "t": 1798224825.3196876,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "4 条候选，收录 0 条",
+        "tokens": 3174,
+        "cost": 0.022988,
+        "tools": 0
+      },
+      {
+        "t": 1798229663.2033145,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "5 条候选，收录 0 条",
+        "tokens": 3077,
+        "cost": 0.014382,
+        "tools": 0
+      },
+      {
+        "t": 1798234529.650144,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "1 条候选，收录 0 条",
+        "tokens": 2160,
+        "cost": 0.004169,
+        "tools": 0
+      },
+      {
+        "t": 1798239915.114446,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "2 条候选，收录 0 条",
+        "tokens": 2473,
+        "cost": 0.007877,
+        "tools": 0
+      },
+      {
+        "t": 1798244899.1641252,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "7 条候选，收录 0 条",
+        "tokens": 6247,
+        "cost": 0.057265,
+        "tools": 0
+      },
+      {
+        "t": 1798248581.708817,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "3 条候选，收录 0 条",
+        "tokens": 2723,
+        "cost": 0.010791,
+        "tools": 0
+      },
+      {
+        "t": 1798251434.9615116,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "2 条候选，收录 0 条",
+        "tokens": 2256,
+        "cost": 0.004855,
+        "tools": 0
+      },
+      {
+        "t": 1798267064.084256,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "5 条候选，收录 0 条",
+        "tokens": 4897,
+        "cost": 0.040834,
+        "tools": 0
+      },
+      {
+        "t": 1798271552.7774384,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "12 条候选，收录 2 条",
+        "tokens": 8364,
+        "cost": 0.083702,
+        "tools": 0
+      },
+      {
+        "t": 1798275261.721816,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "3 条候选，收录 0 条",
+        "tokens": 2717,
+        "cost": 0.019308,
+        "tools": 0
+      },
+      {
+        "t": 1798279700.1968532,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "1 条候选，收录 0 条",
+        "tokens": 2389,
+        "cost": 0.014646,
+        "tools": 0
+      },
+      {
+        "t": 1798285370.6409502,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "1 条候选，收录 0 条",
+        "tokens": 2078,
+        "cost": 0.005088,
+        "tools": 0
+      },
+      {
+        "t": 1798290077.5280862,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "1 条候选，收录 0 条",
+        "tokens": 2434,
+        "cost": 0.010127,
+        "tools": 0
+      },
+      {
+        "t": 1798293788.0725234,
+        "where": "云端",
+        "what": "挑新闻",
+        "title": "5 条候选，收录 1 条",
+        "tokens": 3609,
+        "cost": 0.023865,
+        "tools": 0
+      }
+    ]
+  },
+  "report": {
+    "id": "2026-12-21",
+    "period": "12-18 ~ 12-21",
+    "changes": [],
+    "top": [
+      [
+        "TestingCatalog（各家内测和爆料）",
+        5
+      ],
+      [
+        "AIHOT 精选（中文聚合，含 X 上的一手消息）",
+        5
+      ],
+      [
+        "OpenAI",
+        2
+      ],
+      [
+        "Hacker News",
+        2
+      ],
+      [
+        "机器之心",
+        2
+      ]
+    ],
+    "zero": [
+      "Google DeepMind",
+      "Meta AI",
+      "量子位",
+      "谷歌 AI 官方博客",
+      "DeepSeek 官方发布",
+      "DeepSeek 公众号",
+      "智谱公众号",
+      "Grok（SpaceXSI）官方新闻",
+      "GitHub 热门榜"
+    ],
+    "trials": [],
+    "using": 16,
+    "cloud_cost": 1.432294,
+    "cloud_top": {
+      "t": 1797623865.6600592,
+      "where": "云端",
+      "what": "挑新闻",
+      "title": "40 条候选，收录 3 条",
+      "tokens": 13078,
+      "cost": 0.138993,
+      "tools": 0
+    },
+    "problems": {}
+  },
+  "model": "deepseek-v4-pro",
+  "alert": null
+}
